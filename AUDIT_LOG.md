@@ -167,3 +167,4 @@
 - `npm run build`: Exit `0` (`vite build`: 2,357 modules in `9.18s`; `App-M0o1ku11.js`: `105.73 kB` / `32.93 kB` gzip)
 - `npm --workspace=webapp run test`: Exit `0` (`5/5` files, `18/18` passed)
 - `npm --workspace=backend run test`: Exit `0` (`40/41` suites, `321` passed / `22` skipped without Firestore emulator)
+- **SPA HTML `no-cache` headers (`firebase.json`):** Added explicit `Cache-Control: no-cache` header rules for `/landing`, `/app`, `/miniapp`, `/privacy`, and `/terms` (Firebase Hosting matches header globs against pre-rewrite incoming paths rather than `/index.html`).
