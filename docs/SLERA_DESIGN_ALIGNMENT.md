@@ -2,7 +2,7 @@
 
 Kalre (Nutrition, Calorie/Macro Tracking & AI Coaching — `https://kalre.web.app`, Firebase project `kalreapp`) and Slera (Social Recipes, Pantry, Groceries & Meal Scheduling — Firebase project `sleraapp`) are two complementary apps sharing one Tactile Swiss Minimalism visual family while keeping distinct brand identities and strictly separate Firebase projects and auth/UID models.
 
-> **Canonical Source of Truth:** See [`docs/ECOSYSTEM_DESIGN_SYSTEM.md`](./ECOSYSTEM_DESIGN_SYSTEM.md) and [`docs/design-tokens.json`](./design-tokens.json) for full token values, typography rules, frosted navigation chrome specs, and canonical cross-app schemas (`NutritionEstimate`, `IngredientItem`, `UserPreferences`, `EntitlementState`, `MealHandoffPayload` / `handoff=v1`).
+> **Canonical Source of Truth:** See [`docs/ECOSYSTEM_DESIGN_SYSTEM.md`](./ECOSYSTEM_DESIGN_SYSTEM.md) and [`docs/design-tokens.json`](./design-tokens.json) for full token values, typography rules, and frosted navigation chrome specs. Kalre and Slera share visual DNA with **no cross-app integration**.
 
 ## 1. Shared Monochrome & Surface Palette (Synced with `slera/lib/app/theme/tokens/app_colors.dart`)
 
@@ -41,7 +41,7 @@ Kalre (Nutrition, Calorie/Macro Tracking & AI Coaching — `https://kalre.web.ap
 - **Settings Architecture:** Master/detail sectioned workbench on desktop (`Profil & Target`, `Akun & Metode Masuk`, `Langganan & Kuota AI`, `Preferensi & Coaching`, `Tampilan & Perangkat`), collapsing cleanly on mobile.
 - **Form Controls:** Full-pill choice chips and aligned `ID | EN` + `Sun | Moon` controls rather than raw browser checkboxes/selects.
 
-## 5. Cross-App Integration Bridge (Slera → Kalre via `handoff=v1`)
+## 5. Strict Domain Separation & Sister-Brand Cohesion
 
-- **Passive Meal Handoff (`handoff=v1`):** Slera can deep-link cooked meals straight into Kalre (`https://kalre.web.app/app?handoff=v1&...`) with `MealHandoffPayload` (`v: '1'`, `sourceApp: 'slera'`, `recipeId`, `title`, `servings`, `portionMultiplier`, optional `ingredients: IngredientItem[]`, optional `nutrition: NutritionEstimate`, validated `https://` `sourceUrl`). Kalre pre-populates the meal-check input passively without auto-logging or triggering unconfirmed AI quota spend, and preserves legacy `/app?shared=1` share-target intake.
-- **Kalre ↔ Slera Cohesion:** Shared `ID | EN` segmented header toggle, explicit in-header Theme (`Sun`/`Moon`) toggle, zero-cold-start personal utility, and separate Firebase projects (`kalreapp` vs `sleraapp`).
+- **Zero Cross-App Integration:** Kalre (`kalreapp`) and Slera (`sleraapp`) operate as completely independent apps with separate accounts, separate Firebase projects, and no cross-app links or data handoffs.
+- **Kalre ↔ Slera Cohesion:** Shared `ID | EN` segmented header toggle, explicit in-header Theme (`Sun`/`Moon`) toggle, zero-cold-start personal utility, and aligned neutral palette/typography/chrome tokens.

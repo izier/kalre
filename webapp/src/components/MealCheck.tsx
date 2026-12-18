@@ -155,10 +155,6 @@ export function MealCheck({
   useEffect(() => {
     if (!initialShare || handledShare.current) return;
     handledShare.current = true;
-    if (initialShare.source === 'handoff') {
-      if (initialShare.text) setText(initialShare.text);
-      return;
-    }
     if (initialShare.file) {
       if (initialShare.text) setText(initialShare.text);
       void run(async () => ({ imageBase64: await preparePhoto(initialShare.file!) }));
@@ -280,11 +276,6 @@ export function MealCheck({
         aria-label={id ? 'Nama makanan dan porsi' : 'Dish and portion'} placeholder={id ? 'Mis. nasi Padang, 1 piring' : 'E.g. nasi Padang, 1 plate'} />
       <button className="btn btn-primary" disabled={busy || !text.trim()}><ScanLine size={16} />{id ? 'Cek' : 'Check'}</button>
     </form>}
-    {!comparing && initialShare?.source === 'handoff' && !result && !busy && (
-      <p className="section-meta" role="status">
-        {id ? 'Resep dari handoff siap ditinjau sebelum dicek atau dicatat.' : 'Handoff meal prefilled. Review before checking or logging.'}
-      </p>
-    )}
     <input id={fileId} className="photo-input" type="file" accept="image/*" disabled={busy} onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';

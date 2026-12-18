@@ -15,7 +15,7 @@ import type { ProgressSection } from './components/ProgressTab';
 import { listLocalDrafts, rememberDraftProfile } from './utils/offlineDrafts';
 import { appLanguage, saveAppLanguage } from './utils/appLanguage';
 import { clearDemoHandoff, DEMO_HANDOFF_PARAM, demoHandoffRequested, demoHandoffWarning, readDemoHandoff, type DemoHandoff } from './utils/demoHandoff';
-import { consumeSharedIntake, HANDOFF_QUERY_KEYS, handoffToSharedIntake, parseHandoffV1, type SharedIntake } from './utils/shareTarget';
+import { consumeSharedIntake, type SharedIntake } from './utils/shareTarget';
 import { listenNativeShares, readPendingNativeShare } from './utils/native';
 import { initTelegramMiniApp, syncTelegramBackButton } from './utils/telegram';
 import { getGrowthVisit } from './utils/growth';
@@ -209,8 +209,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
     const hasExplicitRoute =
       Boolean(params.get('tab')) ||
       params.get('capture') === 'photo' ||
-      params.get('shared') === '1' ||
-      params.get('handoff') === 'v1';
+      params.get('shared') === '1';
     const consumeIntent = () => {
       // Preserve URL changes made by the share and route handlers.
       const url = new URL(window.location.href);
@@ -246,22 +245,6 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
   useEffect(() => {
     if (!owner || handledShare.current) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('handoff') === 'v1') {
-      handledShare.current = true;
-      const handoff = parseHandoffV1(window.location.search);
-      for (const key of HANDOFF_QUERY_KEYS) params.delete(key);
-      const nextSearch = params.toString();
-      window.history.replaceState(
-        null,
-        '',
-        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
-      );
-      if (handoff) {
-        setTab('today');
-        setSharedIntake(handoffToSharedIntake(handoff));
-      }
-      return;
-    }
     if (params.get('shared') === '1') {
       handledShare.current = true;
       params.delete('shared');
@@ -550,7 +533,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
           />
           <ListRow
             icon={<Camera size={17} aria-hidden="true" />}
-            title={shell.quickCaptureAction}
+            title={shell.quickCaptureCheckTitle}
             subtitle={shell.quickCapturePhotoHint}
             showChevron
             onClick={() => {
@@ -560,7 +543,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
           />
           <ListRow
             icon={<Scale size={17} aria-hidden="true" />}
-            title={txt.tabPlans}
+            title={shell.quickCaptureCompareTitle}
             subtitle={shell.quickCaptureCompareHint}
             showChevron
             onClick={() => {

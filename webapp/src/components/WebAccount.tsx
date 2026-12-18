@@ -24,7 +24,6 @@ import { botUrl } from '../utils/botLink';
 import { clearTelegramLoginChallenge, getSavedTelegramLogin, TelegramLogin } from './TelegramLogin';
 import { forgetDraftProfile, lastDraftProfile } from '../utils/offlineDrafts';
 import { clearDemoHandoff, DEMO_HANDOFF_PARAM, demoHandoffRequested, demoHandoffWarning, readDemoHandoff } from '../utils/demoHandoff';
-import { HANDOFF_QUERY_KEYS } from '../utils/shareTarget';
 import { saveAppLanguage } from '../utils/appLanguage';
 import { parseTargetWeightKg } from '../../../backend/src/services/goalTarget';
 import { QuickSetup } from './QuickSetup';
@@ -318,17 +317,10 @@ export function WebAccount() {
     if (account?.language) saveAppLanguage(lang);
   }, [lang, readyApp, account?.language]);
 
-  const searchParams = new URLSearchParams(location.search);
   const wantsDemoHandoff = demoHandoffRequested(location.search);
   const hasDemoHandoff = wantsDemoHandoff && Boolean(readDemoHandoff());
   const preservedParams = new URLSearchParams();
   if (wantsDemoHandoff) preservedParams.set(DEMO_HANDOFF_PARAM, '1');
-  if (searchParams.get('handoff') === 'v1') {
-    for (const key of HANDOFF_QUERY_KEYS) {
-      const value = searchParams.get(key);
-      if (value !== null) preservedParams.set(key, value);
-    }
-  }
   const preservedSearch = preservedParams.toString();
   const accountLink = { url: `${location.origin}/app${preservedSearch ? `?${preservedSearch}` : ''}` };
   const run = async (action: () => Promise<void>) => {

@@ -1111,8 +1111,8 @@ export function MethodsAndBetaSection({
           detail: 'Pembakaran kalori dihitung dari berat badan, durasi, dan nilai MET Adult & Older Adult Compendium—bisa ditulis langsung atau diimpor dari tangkapan layar jam tangan olahraga.'
         },
         {
-          term: 'Masak sendiri dari Slera',
-          detail: 'Resep yang kamu masak di Slera dapat dikirim satu kali lewat tautan pasif (handoff=v1) ke formulir cek menu Kalre—akun tetap terpisah dan tidak pernah mencatat otomatis.'
+          term: 'Satu akun di Web & Telegram',
+          detail: 'Masuk lewat email, Google, Apple, atau kode QR Telegram—riwayat makan, aktivitas, berat badan, dan rencana tetap sinkron dalam satu akun.'
         }
       ]
     : [
@@ -1129,8 +1129,8 @@ export function MethodsAndBetaSection({
           detail: 'Workout expenditure combines body weight, duration, and Adult / Older Adult Compendium METs—entered as text or parsed from fitness watch screenshots.'
         },
         {
-          term: 'Home cooking from Slera',
-          detail: 'Cooked recipes from Slera can pass once into Kalre’s pre-fill check via passive handoff=v1 deep link—accounts stay strictly separate with zero automatic logging.'
+          term: 'One synced account across Web & Telegram',
+          detail: 'Sign in with email, Google, Apple, or Telegram QR—your meals, workouts, weigh-ins, and plans stay synced across every surface.'
         }
       ];
 
