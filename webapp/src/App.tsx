@@ -429,84 +429,88 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
       <main className="dashboard-main">
         <Suspense fallback={<DailyLoadingSkeleton label={txt.loading} withHeader />}>
           {!data && !error && <DailyLoadingSkeleton label={txt.loading} withHeader />}
-          {accessExpired && !expiredAccount && (
-            <>
-              <div className="membership-section"><MembershipPanel lang={lang} historyLink /></div>
-              <ReadOnlyHistory lang={lang} />
-            </>
-          )}
-          {tab === 'settings' && (!accessExpired || expiredAccount) && (
-            <SettingsPage
-              data={data}
-              lang={lang}
-              theme={theme}
-              pane={settingsPane}
-              mobileDetailOpen={settingsDetailOnMobile}
-              onMobileDetailChange={setSettingsDetailOnMobile}
-              onSelectPane={setSettingsPane}
-              onToggleTheme={selectTheme}
-              onToggleLang={() => void toggleLanguage()}
-              onRefresh={load}
-              onSignOut={onSignOut}
-              onBack={() => navigate('today')}
-              showInstallControls={!!onSignOut}
-            />
-          )}
-          {data && !accessExpired && (
-            <>
-              {tab === 'today' && (
-                <TodayTab
-                  key={data.user.telegramId}
+          {(accessExpired && !expiredAccount || tab === 'settings' && (!accessExpired || expiredAccount) || data && !accessExpired) && (
+            <div key={tab} className="ds-tab-panel">
+              {accessExpired && !expiredAccount && (
+                <>
+                  <div className="membership-section"><MembershipPanel lang={lang} historyLink /></div>
+                  <ReadOnlyHistory lang={lang} />
+                </>
+              )}
+              {tab === 'settings' && (!accessExpired || expiredAccount) && (
+                <SettingsPage
                   data={data}
                   lang={lang}
-                  selectedDate={requestedDate}
-                  dateSwitchError={dateSwitchError}
-                  onRetryDateSwitch={() => void load()}
-                  onSelectDate={(d) => { setMealCheckMode(undefined); setSelectedDate(d === data.todayKey ? '' : d); }}
+                  theme={theme}
+                  pane={settingsPane}
+                  mobileDetailOpen={settingsDetailOnMobile}
+                  onMobileDetailChange={setSettingsDetailOnMobile}
+                  onSelectPane={setSettingsPane}
+                  onToggleTheme={selectTheme}
+                  onToggleLang={() => void toggleLanguage()}
                   onRefresh={load}
-                  mealCheckMode={mealCheckMode}
-                  onOpenTodayMealCheck={openTodayMealCheck}
-                  onCloseMealCheck={() => setMealCheckMode(undefined)}
-                  onOpenPlans={() => navigate('plans')}
-                  initialShare={sharedIntake}
-                  onClearShare={() => setSharedIntake(null)}
-                  initialDemoHandoff={demoHandoff}
-                  onClearDemoHandoff={() => { clearDemoHandoff(); setDemoHandoff(null); }}
+                  onSignOut={onSignOut}
+                  onBack={() => navigate('today')}
+                  showInstallControls={!!onSignOut}
                 />
               )}
-              {tab === 'progress' && (
-                <ProgressTab
-                  data={data}
-                  lang={lang}
-                  days={data.series.length === 30 ? 30 : 7}
-                  section={progressSection}
-                  onSectionChange={setProgressSection}
-                  onChangeDays={(d) => setDays(d)}
-                  onJumpToDate={(d) => {
-                    setMealCheckMode(undefined);
-                    setSelectedDate(d === data.todayKey ? '' : d);
-                    navigate('today');
-                  }}
-                  onRefresh={load}
-                  onSettings={() => openSettings('preferences', true)}
-                  onToday={() => {
-                    setMealCheckMode(undefined);
-                    setSelectedDate('');
-                    navigate('today');
-                  }}
-                />
+              {data && !accessExpired && (
+                <>
+                  {tab === 'today' && (
+                    <TodayTab
+                      key={data.user.telegramId}
+                      data={data}
+                      lang={lang}
+                      selectedDate={requestedDate}
+                      dateSwitchError={dateSwitchError}
+                      onRetryDateSwitch={() => void load()}
+                      onSelectDate={(d) => { setMealCheckMode(undefined); setSelectedDate(d === data.todayKey ? '' : d); }}
+                      onRefresh={load}
+                      mealCheckMode={mealCheckMode}
+                      onOpenTodayMealCheck={openTodayMealCheck}
+                      onCloseMealCheck={() => setMealCheckMode(undefined)}
+                      onOpenPlans={() => navigate('plans')}
+                      initialShare={sharedIntake}
+                      onClearShare={() => setSharedIntake(null)}
+                      initialDemoHandoff={demoHandoff}
+                      onClearDemoHandoff={() => { clearDemoHandoff(); setDemoHandoff(null); }}
+                    />
+                  )}
+                  {tab === 'progress' && (
+                    <ProgressTab
+                      data={data}
+                      lang={lang}
+                      days={data.series.length === 30 ? 30 : 7}
+                      section={progressSection}
+                      onSectionChange={setProgressSection}
+                      onChangeDays={(d) => setDays(d)}
+                      onJumpToDate={(d) => {
+                        setMealCheckMode(undefined);
+                        setSelectedDate(d === data.todayKey ? '' : d);
+                        navigate('today');
+                      }}
+                      onRefresh={load}
+                      onSettings={() => openSettings('preferences', true)}
+                      onToday={() => {
+                        setMealCheckMode(undefined);
+                        setSelectedDate('');
+                        navigate('today');
+                      }}
+                    />
+                  )}
+                  {tab === 'plans' && (
+                    <PlansTab
+                      data={data}
+                      lang={lang}
+                      selectedDate={activeDate}
+                      onSelectDate={setSelectedDate}
+                      onRefresh={load}
+                    />
+                  )}
+                  {tab === 'consult' && <ConsultTab lang={lang} />}
+                </>
               )}
-              {tab === 'plans' && (
-                <PlansTab
-                  data={data}
-                  lang={lang}
-                  selectedDate={activeDate}
-                  onSelectDate={setSelectedDate}
-                  onRefresh={load}
-                />
-              )}
-              {tab === 'consult' && <ConsultTab lang={lang} />}
-            </>
+            </div>
           )}
         </Suspense>
       </main>

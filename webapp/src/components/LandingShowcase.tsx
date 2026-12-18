@@ -309,7 +309,7 @@ export function LandingHero({
           </div>
 
           {mode === 'log' && (
-            <div className="lk-specimen-body">
+            <div key="log" className="lk-specimen-body">
               <div className="lk-specimen-row-head">
                 <div>
                   <strong>{id ? 'Makan Siang · Ayam Bakar & Tempe' : 'Lunch · Grilled Chicken & Tempeh'}</strong>
@@ -380,7 +380,7 @@ export function LandingHero({
           )}
 
           {mode === 'check' && (
-            <div className="lk-specimen-body">
+            <div key="check" className="lk-specimen-body">
               <div className="lk-check-balance">
                 <span>{id ? 'Sisa target hari ini' : 'Remaining today'}</span>
                 <strong className="tabular-nums">
@@ -430,7 +430,7 @@ export function LandingHero({
           )}
 
           {mode === 'telegram' && (
-            <div className="lk-specimen-body">
+            <div key="telegram" className="lk-specimen-body">
               <div className="lk-tg-thread">
                 <div className="lk-tg-msg is-user">
                   <span className="lk-tg-role">{id ? 'Kamu → @kalre_bot' : 'You → @kalre_bot'}</span>
@@ -1277,7 +1277,11 @@ export function FaqSection({ lang }: { lang: Language }) {
                   <span>{item.q}</span>
                   <ChevronDown size={18} aria-hidden="true" />
                 </button>
-                {isOpen && <p>{item.a}</p>}
+                <div className="lk-faq-panel" aria-hidden={!isOpen}>
+                  <div className="lk-faq-panel-inner">
+                    <p>{item.a}</p>
+                  </div>
+                </div>
               </div>
             );
           })}

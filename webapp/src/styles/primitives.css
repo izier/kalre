@@ -668,6 +668,12 @@ button.ds-list-row:hover {
   align-items: flex-end;
   justify-content: center;
   padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+  opacity: 0;
+  transition: opacity var(--motion-duration) var(--motion-ease);
+}
+
+.ds-sheet-backdrop.is-open {
+  opacity: 1;
 }
 
 .ds-sheet-panel {
@@ -683,6 +689,26 @@ button.ds-list-row:hover {
   padding: 12px 20px 22px;
   display: grid;
   gap: 14px;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: transform var(--motion-duration) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
+}
+
+.ds-sheet-backdrop.is-open .ds-sheet-panel {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (min-width: 768px) {
+  .ds-sheet-backdrop {
+    align-items: center;
+  }
+  .ds-sheet-panel {
+    transform: translateY(8px) scale(0.98);
+  }
+  .ds-sheet-backdrop.is-open .ds-sheet-panel {
+    transform: translateY(0) scale(1);
+  }
 }
 
 .ds-sheet-handle {
@@ -1096,4 +1122,43 @@ button.ds-list-row:hover {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+}
+
+@keyframes dsPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ds-tab-panel {
+  animation: dsPanelEnter 200ms var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-sheet-backdrop,
+  .ds-sheet-panel,
+  .ds-mobile-nav-item,
+  .ds-mobile-action-orb,
+  .ds-sidebar-btn {
+    transition: none;
+  }
+  .ds-tab-panel {
+    animation: none;
+  }
+}
+
+@media (max-width: 375px) {
+  .ds-mobile-dock {
+    left: 8px;
+    right: 8px;
+    gap: 8px;
+  }
+  .ds-glass-header-wrap .site-header-actions {
+    gap: 6px;
+  }
 }

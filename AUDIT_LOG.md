@@ -6,7 +6,7 @@
 ## Prioritized Audit Backlog (Baseline)
 1. **[Cycle 1 — Done]** Scrub unauthorized Slera marketing copy and unrequested `handoff=v1` cross-app plumbing; fix Quick Capture bottom sheet labels (`App.tsx` + `shell.ts`).
 2. **[Cycle 2 — Done]** Eliminated all 32 hardcoded hex values outside `webapp/src/styles/tokens.css`, aligned neutral tertiary text tokens (`#71717a` light / `#8e8e95` dark), stripped decorative hero gradient (`app.css:657`), backdrop blur scrims, and orange glow shadows, removed the 4 CSS comments referencing Slera, and moved inline styles in `App.tsx`, `AdaptiveAppShell.tsx`, and `BottomSheetModal.tsx` into semantic CSS classes.
-3. **[Cycle 3 — Pending]** Add smooth iOS-style functional transitions (`BottomSheetModal` backdrop/slide, `FaqSection` accordion, hero specimen mode transitions, dashboard tab transitions, reduced-motion coverage) and audit responsive rendering across `320px–1600px+` (Light/Dark, ID/EN) via Chrome DevTools.
+3. **[Cycle 3 — Done]** Added GPU-composited sheet mount/unmount transitions & scroll lock (`BottomSheetModal.tsx`, `primitives.css`), smooth CSS grid-row `0fr -> 1fr` FAQ accordion & specimen enter transitions (`LandingShowcase.tsx`, `landing.css`), tab panel enter transitions (`App.tsx`), mobile `>= 44px` interactive chip/button targets + `320px` dock/header tightening, `@media (prefers-reduced-motion: reduce)` parity, and SSR/dialog/domain tests (`uiMotionAndDomain.test.tsx`). Live Chrome DevTools rendering marked `UNVERIFIED_RUNTIME` due to remote-debugging approval timeout.
 4. **[Cycle 4 — Pending]** Code-split heavy `TodayTab` panels & vendor chunks (`App.js` currently `635.14 kB` / `170.31 kB` gzip; `ProgressTab.js` `430.95 kB` / `118.84 kB` gzip) while preserving `sw.js` offline precaching; audit `backend/src/bot/` (`router.ts` unconditional 7-day reads on non-bot replies, status cleanup on errors); implement focus trap/restoration in `BottomSheetModal` and replace `<div role="button">` KPI tiles in `SettingsPage`.
 5. **[Cycle 5 — Pending]** Full regression sweep across static domain wall scans, typecheck, build, unit/regression tests, and final multi-viewport visual verification.
 
@@ -71,3 +71,25 @@
 | TypeScript & Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 10.19s; `App-BKj7vPW1.js` `635.01 kB` / `170.22 kB` gzip). |
 | Webapp Unit Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `4` files / `11` passed. |
 | Backend Unit/Regression Tests (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `39` files / `318` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no emulator). |
+
+---
+
+## Cycle 3 — Responsive Excellence, iOS-Style Fluidity & Surface Adaptation
+
+### Findings & Root Causes
+1. **Unanimated modal, tab, and FAQ transitions:** `BottomSheetModal.tsx` abruptly mounted/unmounted without enter/exit motion or body scroll lock; `FaqSection` toggled answers with conditional DOM insertion (`{isOpen && <p>}`), snapping height abruptly; hero specimen mode switches (`Log` / `Check` / `Telegram`) and dashboard tab switches lacked gentle spatial entry cues.
+2. **Mobile touch targets & 320px fit:** `.lk-portion-btn` (`36px`), `.lk-addon-chip` (`38px`), and `.lk-priority-chip` (`42px`) fell slightly below the `44px` mobile hit target on `<= 640px` phones, and `<= 375px` viewports benefited from tighter mobile dock and header action spacing.
+3. **Live browser DevTools connection unavailable:** Chrome DevTools MCP (`list_pages`) timed out after 60s waiting for manual `"Allow remote debugging?"` approval; Cycle 3 preview daemons (`task-500`, `task-501`) were terminated cleanly and deep automated verification was expanded in `uiMotionAndDomain.test.tsx`.
+
+### Files Changed
+- `webapp/src/components/ui/BottomSheetModal.tsx` & `webapp/src/styles/primitives.css`: Added `rendered`/`visible` mount/unmount lifecycle (`240ms`, bypassing timers under `prefers-reduced-motion: reduce`), `document.body.style.overflow = 'hidden'` scroll lock, GPU-composited backdrop fade + panel slide/scale (`translateY(16px) -> 0` mobile, `scale(0.98) translateY(8px) -> 1` desktop), `@keyframes dsPanelEnter` / `.ds-tab-panel`, complete `prefers-reduced-motion` rules, and `@media (max-width: 375px)` dock/header tightening.
+- `webapp/src/App.tsx`: Wrapped active dashboard pane in `<div key={tab} className="ds-tab-panel">`.
+- `webapp/src/components/LandingShowcase.tsx` & `webapp/src/styles/landing.css`: Added keyed `.lk-specimen-body` enter motion (`lkSpecimenEnter`, `180ms`), smooth CSS grid-row `0fr -> 1fr` FAQ accordion (`.lk-faq-panel` / `.lk-faq-panel-inner`), `@media (max-width: 640px)` `min-height: 44px` on `.lk-portion-btn`/`.lk-addon-chip`/`.lk-priority-chip`, and reduced-motion rules.
+- `webapp/src/__tests__/uiMotionAndDomain.test.tsx`: Added 6 Vitest SSR & DOM tests across `/`, `/privacy`, `/terms` (EN & ID), FAQ/specimen motion containers, `BottomSheetModal` states, and zero `slera` leakage checks.
+
+### Verification Matrix
+| Surface / Check | Status | Evidence |
+|---|---|---|
+| TypeScript & Production Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 10.80s). |
+| Webapp Unit & SSR Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `5` files / `17` passed (including `6` new tests in `uiMotionAndDomain.test.tsx`). |
+| Live Multi-Viewport Chrome DevTools Render (`320px–1600px+`) | `UNVERIFIED_RUNTIME` | Chrome DevTools MCP `list_pages` timed out after 1m0s awaiting interactive `"Allow remote debugging?"` approval in Chrome; mitigated via CSS breakpoint audit and Vitest SSR/attribute verification. |

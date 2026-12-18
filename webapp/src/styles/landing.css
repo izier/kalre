@@ -109,9 +109,21 @@
   color: var(--text);
 }
 
+@keyframes lkSpecimenEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .lk-specimen-body {
   display: grid;
   gap: 14px;
+  animation: lkSpecimenEnter 180ms var(--motion-ease);
 }
 
 .lk-specimen-row-head {
@@ -1015,6 +1027,22 @@
   transform: rotate(180deg);
 }
 
+.lk-faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--motion-duration) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
+}
+
+.lk-faq-item.is-open .lk-faq-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.lk-faq-panel-inner {
+  overflow: hidden;
+}
+
 .lk-faq-item p {
   margin: 0;
   padding: 0 0 18px;
@@ -1051,6 +1079,11 @@
   .lk-lunch-price-edit input {
     font-size: 16px;
   }
+  .lk-portion-btn,
+  .lk-addon-chip,
+  .lk-priority-chip {
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1058,7 +1091,11 @@
   .lk-addon-chip,
   .lk-venue-pill,
   .lk-priority-chip,
-  .lk-faq-trigger svg {
+  .lk-faq-trigger svg,
+  .lk-faq-panel {
     transition: none;
+  }
+  .lk-specimen-body {
+    animation: none;
   }
 }
