@@ -8,7 +8,7 @@
 2. **[Cycle 2 — Done]** Eliminated all 32 hardcoded hex values outside `webapp/src/styles/tokens.css`, aligned neutral tertiary text tokens (`#71717a` light / `#8e8e95` dark), stripped decorative hero gradient (`app.css:657`), backdrop blur scrims, and orange glow shadows, removed the 4 CSS comments referencing Slera, and moved inline styles in `App.tsx`, `AdaptiveAppShell.tsx`, and `BottomSheetModal.tsx` into semantic CSS classes.
 3. **[Cycle 3 — Done]** Added GPU-composited sheet mount/unmount transitions & scroll lock (`BottomSheetModal.tsx`, `primitives.css`), smooth CSS grid-row `0fr -> 1fr` FAQ accordion & specimen enter transitions (`LandingShowcase.tsx`, `landing.css`), tab panel enter transitions (`App.tsx`), mobile `>= 44px` interactive chip/button targets + `320px` dock/header tightening, `@media (prefers-reduced-motion: reduce)` parity, and SSR/dialog/domain tests (`uiMotionAndDomain.test.tsx`). Live Chrome DevTools rendering marked `UNVERIFIED_RUNTIME` due to remote-debugging approval timeout.
 4. **[Cycle 4 — Done]** Extracted `formatRupiah` to `numberFormat.ts`, lazy-loaded `TodayTab` sub-panels (`PhotoLog`, `CatalogLog`, `MealCheck`, `AdaptiveMeals`, `DiaryEntryEditor`), split vendor chunks in `vite.config.ts` (`App.js` `635.74 kB -> 105.73 kB`, `ProgressTab.js` `430.95 kB -> 23.62 kB`, `index.js` `248.84 kB -> 25.15 kB`, zero `>500 kB` chunk warnings, clean `sw.js` precache), memoized `MealComparator` calculations, added keyboard focus trap & opener focus restoration in `BottomSheetModal`, converted `SettingsPage` KPI cards to semantic `<button className="settings-kpi-tile">` elements, guarded SSR globals in `install.ts`, skipped unnecessary 7-day range queries on non-bot Telegram replies in `router.ts`, and added `ctx.reply` fallbacks on status-edit errors in `mealCheck.ts`, `foodLog.ts`, `activity.ts`, and `consult.ts`.
-5. **[Cycle 5 — Pending]** Full regression sweep across static domain wall scans, typecheck, build, unit/regression tests, and final multi-viewport visual verification.
+5. **[Cycle 5 — Done]** Completed full regression sweep: `0` production cross-domain leaks, `0` hardcoded hex values outside `tokens.css`, `npm run typecheck` (`0`), `npm run build` (`0`, 2,357 modules in 13.50s, zero chunk warnings), webapp `5/5` files (`18/18` tests), and backend `40/41` suites (`321` passed, `22` skipped in `firestore.integration.test.ts` without Firestore emulator). Live Chrome DevTools & live Telegram/Firestore production runtime logged honestly as `UNVERIFIED_RUNTIME`.
 
 ---
 
@@ -128,3 +128,27 @@
 | TypeScript & Production Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 11.14s, zero chunk size warnings, `sw.js` precache verified). |
 | Webapp Unit & SSR Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `5` files / `18` passed. |
 | Backend Unit & Hardening Tests (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `40` files / `321` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no emulator). |
+
+---
+
+## Cycle 5 — Full Regression Sweep & Release-Candidate Polish
+
+### Scope & Audit Findings
+- Re-verified domain boundaries across `webapp/src` and `backend/src`: the only 4 matches for `slera` are the negative assertions (`not.toContain('slera')`) inside `webapp/src/__tests__/uiMotionAndDomain.test.tsx`; `0` production source references to `slera`, `handoff=v1`, `parseHandoffV1`, or `MealHandoffPayload` exist.
+- Confirmed zero CSS token regressions (`0` hardcoded hex values outside `tokens.css`; only `1` gradient on functional skeleton shimmer) and confirmed `manage_task list` shows zero leftover preview server processes.
+- Executed the full workspace verification pipeline (`typecheck`, `build`, `webapp test`, `backend test`) with zero failures.
+
+### Files Changed
+- `AUDIT_LOG.md`: Added Cycle 5 regression evidence and release-candidate verification matrix (no source/config regressions required code changes).
+
+### Final Release-Candidate Verification Matrix
+| Surface / Check | Status | Evidence |
+|---|---|---|
+| Domain-wall & CSS token static scan | `VERIFIED (runtime/visual)` | `0` production `slera`/`handoff=v1` hits (`4` negative assertion hits inside `uiMotionAndDomain.test.tsx`), `0` raw hex outside `tokens.css`, `1` gradient (shimmer). |
+| TypeScript (`npm run typecheck`) | `VERIFIED (runtime/visual)` | Exit `0` across `backend` and `webapp`. |
+| Production Build (`npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (`vite build`: 2,357 modules in `13.50s`, zero `>500 kB` chunk warnings; `App.js`: `105.73 kB` / `32.94 kB` gzip; `ProgressTab.js`: `23.62 kB` / `7.84 kB` gzip; `index.js`: `25.15 kB` / `8.64 kB` gzip). |
+| Webapp Unit & SSR Suite (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `5` files / `18` passed (`0` failed, `0` skipped). |
+| Backend Unit & Hardening Suite (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `40` files / `321` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no Firestore emulator). |
+| Live Browser Multi-Viewport Render (`320px–1600px+`) | `UNVERIFIED_RUNTIME` | Chrome DevTools MCP `list_pages` timed out after 1m0s awaiting manual `"Allow remote debugging?"` click in Chrome; mitigated via CSS breakpoint audit and SSR tests. |
+| Firestore Emulator Integration Suite | `UNVERIFIED_RUNTIME` | No Firebase Firestore emulator running locally (`22` tests skipped cleanly). |
+| Live Telegram Webhook & Gemini Runtime | `UNVERIFIED_RUNTIME` | Local audit mode without production secrets, live Telegram Bot API, or live Gemini API traffic; bot handlers verified with in-memory repository and mocked APIs. |
