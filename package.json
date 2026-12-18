@@ -1,0 +1,21 @@
+{
+  "name": "kalre",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kalre — AI Nutrition Telegram Bot & Mini App",
+  "workspaces": [
+    "backend",
+    "webapp"
+  ],
+  "scripts": {
+    "dev:backend": "npm --workspace=backend run dev",
+    "dev:webapp": "npm --workspace=webapp run dev",
+    "build": "npm --workspace=webapp run build && npm --workspace=backend run build",
+    "typecheck": "npm --workspace=backend run typecheck && npm --workspace=webapp run typecheck",
+    "test": "npm --workspace=backend run test",
+    "benchmark:food": "npm --workspace=backend run benchmark:food --"
+  },
+  "devDependencies": {
+    "cloudflared": "^0.9.0"
+  }
+}

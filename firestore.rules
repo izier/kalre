@@ -1,0 +1,199 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Architecture
+// ===============================================================
+//
+// Kalre Telegram Bot & Mini App
+//
+// Architecture:
+//   All Firestore reads and writes are performed exclusively server-side
+//   by the Node.js backend using the Firebase Admin SDK (which bypasses
+//   client Security Rules). Neither the browser nor the Telegram Mini App
+//   uses the Firebase client SDK to access Firestore directly.
+//
+// Collections:
+//   - users/{telegramId}
+//   - users/{telegramId}/foodLogs/{logId}
+//   - users/{telegramId}/weightLogs/{dateKey}
+//   - users/{telegramId}/mealPlans/{planId}
+//   - users/{telegramId}/weeklyReviews/{weekKey}
+//   - users/{telegramId}/chatHistory/{msgId}
+//   - users/{telegramId}/activityLogs/{logId}
+//   - users/{telegramId}/activityPlans/{planId}
+//   - users/{telegramId}/dailyInsights/{dateKey}
+//   - users/{telegramId}/passiveSyncReceipts/{receiptId}
+//   - users/{telegramId}/draftReceipts/{receiptId}
+//   - users/{telegramId}/quickLogReceipts/{receiptId}
+//   - users/{telegramId}/savedMeals/{mealId}
+//   - users/{telegramId}/repeatReceipts/{receiptId}
+//   - users/{telegramId}/diaryDays/{dateKey}
+//   - allowedUsers/{entryId}
+//   - accessRequests/{telegramId}
+//   - payments/{paymentId}
+//   - iapReceipts/{receiptId}
+//   - appConfig/{docId}
+//   - trialClaims/{claimId}
+//   - telegramLoginApprovals/{challengeId}
+//   - telegramBrowserSessions/{sessionKey}
+//   - growthVisits/{visitId}
+//   - sandboxOrders/{orderId}
+//
+// Security Posture:
+//   Default-deny all client-side access (`allow read, write: if false;`)
+//   across all known collections, subcollections, and unmatched paths.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User profile documents (server-only via Firebase Admin SDK)
+    match /users/{telegramId} {
+      allow read, write: if false;
+
+      match /foodLogs/{logId} {
+        allow read, write: if false;
+      }
+
+      match /weightLogs/{dateKey} {
+        allow read, write: if false;
+      }
+
+      match /mealPlans/{planId} {
+        allow read, write: if false;
+      }
+
+      match /weeklyReviews/{weekKey} {
+        allow read, write: if false;
+      }
+
+      match /chatHistory/{msgId} {
+        allow read, write: if false;
+      }
+
+      match /activityLogs/{logId} {
+        allow read, write: if false;
+      }
+
+      match /activityPlans/{planId} {
+        allow read, write: if false;
+      }
+
+      match /dailyInsights/{dateKey} {
+        allow read, write: if false;
+      }
+
+      match /passiveSyncReceipts/{receiptId} {
+        allow read, write: if false;
+      }
+
+      match /draftReceipts/{receiptId} {
+        allow read, write: if false;
+      }
+
+      match /quickLogReceipts/{receiptId} {
+        allow read, write: if false;
+      }
+
+      match /savedMeals/{mealId} {
+        allow read, write: if false;
+      }
+
+      match /repeatReceipts/{receiptId} {
+        allow read, write: if false;
+      }
+
+      match /diaryDays/{dateKey} {
+        allow read, write: if false;
+      }
+    }
+
+    // Allowlisted users (server-only via Firebase Admin SDK)
+    match /allowedUsers/{entryId} {
+      allow read, write: if false;
+    }
+
+    // Access request documents (server-only via Firebase Admin SDK)
+    match /accessRequests/{telegramId} {
+      allow read, write: if false;
+    }
+
+    // Payment records (server-only via Firebase Admin SDK)
+    match /payments/{paymentId} {
+      allow read, write: if false;
+    }
+
+    // Application configuration documents (server-only via Firebase Admin SDK)
+    match /appConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    // AI usage telemetry & fair-use quotas (server-only via Firebase Admin SDK)
+    match /aiUsage/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /aiQuotas/{userId} {
+      allow read, write: if false;
+    }
+
+    match /accountLinks/{providerKey} {
+      allow read, write: if false;
+    }
+
+    match /accountLinkApprovals/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // In-app purchase receipts (server-only via Firebase Admin SDK)
+    match /iapReceipts/{receiptId} {
+      allow read, write: if false;
+    }
+
+    // Barcode product cache (server-only via Firebase Admin SDK)
+    match /barcodeProducts/{code} {
+      allow read, write: if false;
+    }
+
+    // AI response cache (server-only via Firebase Admin SDK)
+    match /aiCache/{key} {
+      allow read, write: if false;
+    }
+
+    // Telegram webhook update deduplication (server-only via Firebase Admin SDK)
+    match /telegramUpdates/{id} {
+      allow read, write: if false;
+    }
+
+    // Free trial claim records (server-only via Firebase Admin SDK)
+    match /trialClaims/{claimId} {
+      allow read, write: if false;
+    }
+
+    // Telegram browser login challenges (server-only via Firebase Admin SDK)
+    match /telegramLoginApprovals/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // Telegram browser sessions (server-only via Firebase Admin SDK)
+    match /telegramBrowserSessions/{sessionKey} {
+      allow read, write: if false;
+    }
+
+    // Growth pilot visit attributions (server-only via Firebase Admin SDK)
+    match /growthVisits/{visitId} {
+      allow read, write: if false;
+    }
+
+    // Sandbox checkout orders (server-only via Firebase Admin SDK)
+    match /sandboxOrders/{orderId} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all unmatched paths and future collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

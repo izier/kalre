@@ -1,0 +1,566 @@
+import { ArrowLeft, ArrowRight, LogOut, ScanLine, Send } from 'lucide-react';
+import { lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  type User
+} from 'firebase/auth';
+import { api, ApiError, setBrowserToken, type AccountStatus, type WebProfileInput } from '../api/client';
+import {
+  appleProvider,
+  completeRedirectSignIn,
+  friendlyAuthError,
+  googleProvider,
+  signInWithProvider,
+  webAuth
+} from '../api/browserAuth';
+import type { Language } from '../i18n/translations';
+import { Footer, SiteHeader, useSiteLanguage } from './SiteShell';
+import { botUrl } from '../utils/botLink';
+import { clearTelegramLoginChallenge, getSavedTelegramLogin, TelegramLogin } from './TelegramLogin';
+import { forgetDraftProfile, lastDraftProfile } from '../utils/offlineDrafts';
+import { clearDemoHandoff, DEMO_HANDOFF_PARAM, demoHandoffRequested, demoHandoffWarning, readDemoHandoff } from '../utils/demoHandoff';
+import { HANDOFF_QUERY_KEYS } from '../utils/shareTarget';
+import { saveAppLanguage } from '../utils/appLanguage';
+import { parseTargetWeightKg } from '../../../backend/src/services/goalTarget';
+import { QuickSetup } from './QuickSetup';
+import { BrandLatticeBackdrop, BrandMark, Button, LinkButton, StatusBanner, SurfaceCard } from './ui';
+
+const App = lazy(() => import('../App').then(({ App }) => ({ default: App })));
+const MembershipPanel = lazy(() => import('./MembershipPanel').then(({ MembershipPanel }) => ({ default: MembershipPanel })));
+
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org',
+  '10minutemail.com', 'temp-mail.org', 'tempmail.com', 'tempmail.net',
+  'yopmail.com', 'yopmail.fr', 'throwawaymail.com', 'trashmail.com',
+  'sharklasers.com', 'getnada.com', 'dispostable.com', 'maildrop.cc',
+  'mohmal.com', 'fakeinbox.com', 'burnermail.io', 'emailondeck.com',
+  'mintemail.com', 'mailnesia.com', 'mytemp.email', 'tempail.com'
+]);
+
+function isDisposableEmailClient(email: string): boolean {
+  const domain = email.trim().toLowerCase().split('@')[1] ?? '';
+  return DISPOSABLE_EMAIL_DOMAINS.has(domain);
+}
+
+function authError(error: unknown, lang: Language) {
+  const id = lang === 'id';
+  const code = (error as { code?: string })?.code;
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return id ? 'Email ini sudah terdaftar. Silakan masuk.' : 'This email already has an account. Sign in instead.';
+    case 'auth/weak-password':
+      return id ? 'Gunakan kata sandi minimal 8 karakter.' : 'Choose a password of at least 8 characters.';
+    case 'auth/invalid-credential':
+      return id ? 'Email atau kata sandi salah.' : 'Email or password is incorrect.';
+    case 'auth/too-many-requests':
+      return id ? 'Terlalu banyak percobaan. Coba lagi nanti.' : 'Too many attempts. Try again later.';
+    default:
+      return friendlyAuthError(error, lang);
+  }
+}
+
+function ProfileForm({
+  lang,
+  onSaved,
+  onBackToQuick
+}: {
+  lang: Language;
+  onSaved: () => Promise<void>;
+  onBackToQuick?: () => void;
+}) {
+  const id = lang === 'id';
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const [goal, setGoal] = useState<WebProfileInput['goal'] | ''>('');
+  const changingWeight = goal === 'lose' || goal === 'gain';
+  const activities = [
+    ['sedentary', id ? 'Banyak duduk, jarang bergerak' : 'Mostly seated, little exercise'],
+    ['light', id ? 'Aktivitas ringan' : 'Lightly active'],
+    ['active', id ? 'Aktif hampir setiap hari' : 'Active most days'],
+    ['very_active', id ? 'Sangat aktif atau latihan berat' : 'Very active or intense training']
+  ];
+  const goals: Array<[WebProfileInput['goal'], string]> = [
+    ['lose', id ? 'Turunkan berat' : 'Lose weight'],
+    ['maintain', id ? 'Jaga berat' : 'Maintain weight'],
+    ['gain', id ? 'Naikkan berat' : 'Gain weight']
+  ];
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const target = String(fields.get('targetWeightKg') ?? '').trim();
+    const targetWeightKg = parseTargetWeightKg(target);
+    if (target && targetWeightKg === null) {
+      setError(id ? 'Masukkan berat target 30–300 kg, misalnya 65,5.' : 'Enter a target between 30 and 300 kg, for example 65.5.');
+      return;
+    }
+    const selectedGoal = fields.get('goal') as WebProfileInput['goal'] | null;
+    if (!selectedGoal) {
+      setError(id ? 'Pilih tujuanmu terlebih dahulu.' : 'Select your goal first.');
+      return;
+    }
+    const profile: WebProfileInput = {
+      firstName: String(fields.get('firstName')),
+      language: lang,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta',
+      gender: fields.get('gender') as WebProfileInput['gender'],
+      age: Number(fields.get('age')),
+      heightCm: Number(fields.get('heightCm')),
+      weightKg: Number(fields.get('weightKg')),
+      targetWeightKg,
+      activityLevel: fields.get('activityLevel') as WebProfileInput['activityLevel'],
+      goal: selectedGoal,
+      ...(changingWeight && { goalPace: fields.get('goalPace') as WebProfileInput['goalPace'] }),
+      dietaryPreferences: String(fields.get('dietaryPreferences') ?? '')
+    };
+    setPending(true);
+    setError('');
+    try {
+      await api.onboard(profile);
+      await onSaved();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'DISPOSABLE_EMAIL_NOT_ALLOWED') {
+        setError(id
+          ? 'Email sementara tidak bisa dipakai. Gunakan email pribadi atau kerja yang aktif.'
+          : 'Disposable email addresses are not supported. Use a personal or work email.');
+      } else if (err instanceof ApiError && err.code === 'GOAL_TARGET_CONFLICT') {
+        setError(err.message);
+      } else {
+        setError(id ? 'Profil belum tersimpan. Periksa kembali isianmu.' : 'Could not save your profile. Try again.');
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <section className="account-card account-card-wide" aria-labelledby="onboarding-title">
+      {onBackToQuick && (
+        <button type="button" className="back-link" onClick={onBackToQuick}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          {id ? 'Kembali ke pengaturan cepat' : 'Back to quick setup'}
+        </button>
+      )}
+      <h1 id="onboarding-title">{id ? 'Atur targetmu.' : 'Set your targets.'}</h1>
+      <p>
+        {id
+          ? 'Kalre memakai data ini untuk menghitung target kalori dan makro. Uji coba 7 hari dimulai saat profil tersimpan.'
+          : 'Kalre uses these details to calculate your calorie and macro targets. Your 7-day trial starts when you save.'}
+      </p>
+      <form className="account-form profile-form" onSubmit={submit}>
+        <label>
+          {id ? 'Nama panggilan' : 'First name'}
+          <input autoComplete="given-name" name="firstName" required maxLength={60} style={{ fontSize: 16 }} />
+        </label>
+        <label>
+          {id ? 'Usia (19–100)' : 'Age (19–100)'}
+          <input name="age" type="number" min={19} max={100} required style={{ fontSize: 16 }} />
+        </label>
+        <fieldset className="profile-choices field-wide">
+          <legend>{id ? 'Jenis kelamin untuk perhitungan' : 'Sex used for calculation'}</legend>
+          <label><input type="radio" name="gender" value="female" required />{id ? 'Perempuan' : 'Female'}</label>
+          <label><input type="radio" name="gender" value="male" required />{id ? 'Laki-laki' : 'Male'}</label>
+        </fieldset>
+        <label>
+          {id ? 'Tinggi (cm)' : 'Height (cm)'}
+          <input name="heightCm" type="number" min={100} max={240} step="0.1" required style={{ fontSize: 16 }} />
+        </label>
+        <label>
+          {id ? 'Berat (kg)' : 'Weight (kg)'}
+          <input name="weightKg" type="number" min={30} max={300} step="0.1" required style={{ fontSize: 16 }} />
+        </label>
+        <fieldset className="profile-choices field-wide">
+          <legend>{id ? 'Tujuan' : 'Goal'}</legend>
+          {goals.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="goal"
+                value={value}
+                checked={goal === value}
+                onChange={() => setGoal(value)}
+                required
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        {changingWeight && (
+          <>
+            <label>
+              {id ? 'Target berat (kg), opsional' : 'Target weight (kg), optional'}
+              <input name="targetWeightKg" inputMode="decimal" maxLength={6} style={{ fontSize: 16 }} />
+            </label>
+            <fieldset className="profile-choices field-wide">
+              <legend>{id ? 'Kecepatan progres' : 'Progress pace'}</legend>
+              <label><input type="radio" name="goalPace" value="gentle" />{id ? 'Santai (±0,25 kg/mgg)' : 'Gentle (±0.25 kg/wk)'}</label>
+              <label><input type="radio" name="goalPace" value="moderate" defaultChecked />{id ? 'Sedang (±0,5 kg/mgg)' : 'Steady (±0.5 kg/wk)'}</label>
+              <label><input type="radio" name="goalPace" value="faster" />{id ? 'Cepat (±0,75 kg/mgg)' : 'Faster (±0.75 kg/wk)'}</label>
+            </fieldset>
+          </>
+        )}
+        <fieldset className="profile-choices field-wide">
+          <legend>{id ? 'Aktivitas harian' : 'Daily activity'}</legend>
+          {activities.map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" name="activityLevel" value={value} required />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <label className="field-wide">
+          {id ? 'Preferensi dan alergi makanan, opsional' : 'Food preferences and allergies, optional'}
+          <input
+            name="dietaryPreferences"
+            maxLength={600}
+            placeholder={id ? 'Misalnya halal, alergi kacang' : 'For example halal, peanut allergy'}
+            style={{ fontSize: 16 }}
+          />
+        </label>
+        {error && <p className="account-error field-wide" role="alert">{error}</p>}
+        <button className="site-button site-button-dark field-wide" disabled={pending}>
+          {id ? 'Simpan & mulai uji coba' : 'Save & start free trial'} <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </form>
+    </section>
+  );
+}
+
+export function WebAccount() {
+  const [siteLang, toggleSiteLanguage] = useSiteLanguage();
+  const [session, setSession] = useState<{ user: User; verified: boolean } | null | undefined>(undefined);
+  const [telegramSignedIn, setTelegramSignedIn] = useState<boolean>();
+  const [showTelegram, setShowTelegram] = useState(() => new URLSearchParams(location.search).get('mode') === 'telegram' || Boolean(getSavedTelegramLogin()));
+  const [showFullSetup, setShowFullSetup] = useState(false);
+  const [loadedAccount, setLoadedAccount] = useState<{ owner: string; status: AccountStatus } | null>(null);
+  const [accountErrorFor, setAccountErrorFor] = useState<string>();
+  const [languageChoice, setLanguageChoice] = useState<{ owner: string; language: Language }>();
+  const accountRequest = useRef(0);
+  const [mode, setMode] = useState<'signup' | 'signin' | 'reset'>(() => new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'signin');
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [email, setEmail] = useState('');
+  const authenticated = Boolean(telegramSignedIn || session?.user);
+  const accountOwner = authenticated ? (telegramSignedIn ? 'telegram' : session?.user.uid) : undefined;
+  const account = accountOwner && loadedAccount?.owner === accountOwner ? loadedAccount.status : null;
+  const accountError = Boolean(accountOwner && accountErrorFor === accountOwner);
+  const readyApp = Boolean(account?.profileReady && (account.allowed || account.reason === 'expired'));
+  const chosenLanguage = languageChoice && languageChoice.owner === accountOwner ? languageChoice.language : undefined;
+  const lang = chosenLanguage ?? account?.language ?? siteLang;
+  const id = lang === 'id';
+  const disposableEmailHint = mode === 'signup' && isDisposableEmailClient(email);
+  const toggleLanguage = () => {
+    if (account?.language && accountOwner) setLanguageChoice({ owner: accountOwner, language: id ? 'en' : 'id' });
+    else toggleSiteLanguage();
+  };
+
+  useEffect(() => onAuthStateChanged(webAuth, (user) => {
+    setSession(user ? { user, verified: user.emailVerified } : null);
+  }), []);
+
+  useEffect(() => {
+    let active = true;
+    void completeRedirectSignIn().catch((err) => {
+      if (active) setError(authError(err, siteLang));
+    });
+    return () => { active = false; };
+  }, [siteLang]);
+
+  useEffect(() => {
+    let current = true;
+    void api.getTelegramBrowserSession().then(({ signedIn }) => {
+      if (current) setTelegramSignedIn(signedIn);
+      try {
+        if (signedIn) localStorage.setItem('kalre_tg_hint', '1');
+        else localStorage.removeItem('kalre_tg_hint');
+      } catch { /* ignore */ }
+    }).catch(() => { if (current) setTelegramSignedIn(false); });
+    return () => { current = false; };
+  }, []);
+
+  const loadAccount = useCallback(async () => {
+    if (!accountOwner) return;
+    const version = ++accountRequest.current;
+    setAccountErrorFor(undefined);
+    try {
+      const status = await api.getAccount();
+      if (version === accountRequest.current) setLoadedAccount({ owner: accountOwner, status });
+    } catch (err) {
+      if (version !== accountRequest.current) return;
+      if (err instanceof ApiError && err.code === 'TELEGRAM_SESSION_EXPIRED') {
+        setLoadedAccount(null);
+        setLanguageChoice(undefined);
+        setTelegramSignedIn(false);
+      } else {
+        setAccountErrorFor(accountOwner);
+      }
+    }
+  }, [accountOwner]);
+
+  useEffect(() => {
+    if (telegramSignedIn === undefined) return;
+    setBrowserToken(!telegramSignedIn && session ? () => session.user.getIdToken() : undefined);
+    if (accountOwner) void loadAccount();
+    else {
+      setLoadedAccount(null);
+      setLanguageChoice(undefined);
+    }
+    return () => { accountRequest.current++; };
+  }, [session, telegramSignedIn, accountOwner, loadAccount]);
+
+  useEffect(() => {
+    webAuth.languageCode = lang;
+    if (!readyApp) document.documentElement.lang = lang;
+    if (account?.language) saveAppLanguage(lang);
+  }, [lang, readyApp, account?.language]);
+
+  const searchParams = new URLSearchParams(location.search);
+  const wantsDemoHandoff = demoHandoffRequested(location.search);
+  const hasDemoHandoff = wantsDemoHandoff && Boolean(readDemoHandoff());
+  const preservedParams = new URLSearchParams();
+  if (wantsDemoHandoff) preservedParams.set(DEMO_HANDOFF_PARAM, '1');
+  if (searchParams.get('handoff') === 'v1') {
+    for (const key of HANDOFF_QUERY_KEYS) {
+      const value = searchParams.get(key);
+      if (value !== null) preservedParams.set(key, value);
+    }
+  }
+  const preservedSearch = preservedParams.toString();
+  const accountLink = { url: `${location.origin}/app${preservedSearch ? `?${preservedSearch}` : ''}` };
+  const run = async (action: () => Promise<void>) => {
+    setPending(true);
+    setError('');
+    setNotice('');
+    try { await action(); }
+    catch (err) { setError(authError(err, lang)); }
+    finally { setPending(false); }
+  };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const password = String(new FormData(event.currentTarget).get('password') ?? '');
+    if (mode === 'signup' && isDisposableEmailClient(email)) {
+      setError(id
+        ? 'Email sementara tidak bisa dipakai. Gunakan email pribadi atau kerja yang aktif.'
+        : 'Disposable email addresses are not allowed. Use a personal or work email.');
+      return;
+    }
+    void run(async () => {
+      if (mode === 'reset') {
+        await sendPasswordResetEmail(webAuth, email, accountLink);
+        setNotice(id ? 'Jika email terdaftar, tautan reset sudah dikirim.' : 'If this email is registered, a reset link has been sent.');
+      } else if (mode === 'signup') {
+        const { user } = await createUserWithEmailAndPassword(webAuth, email, password);
+        void sendEmailVerification(user, accountLink).catch(() => {});
+      } else {
+        await signInWithEmailAndPassword(webAuth, email, password);
+      }
+    });
+  };
+  const switchMode = (next: typeof mode) => { setMode(next); setError(''); setNotice(''); };
+  const finishTelegramLogin = useCallback(() => {
+    try { localStorage.setItem('kalre_tg_hint', '1'); } catch { /* ignore */ }
+    setBrowserToken(undefined);
+    setLoadedAccount(null);
+    setLanguageChoice(undefined);
+    setShowTelegram(false);
+    setTelegramSignedIn(true);
+  }, []);
+  const logout = () => { void run(async () => {
+    forgetDraftProfile();
+    clearDemoHandoff();
+    setShowFullSetup(false);
+    try { localStorage.removeItem('kalre_tg_hint'); } catch { /* ignore */ }
+    if (telegramSignedIn) {
+      await api.logoutTelegramBrowser();
+      setLoadedAccount(null);
+      setLanguageChoice(undefined);
+      setShowTelegram(false);
+      setTelegramSignedIn(false);
+    } else {
+      await signOut(webAuth);
+    }
+  }); };
+
+  if (readyApp) {
+    return <App key={accountOwner} initialLanguage={lang} onSignOut={logout} onAccessChange={loadAccount} />;
+  }
+
+  return <div className="public-site account-page">
+    <SiteHeader lang={lang} toggleLanguage={toggleLanguage} compact />
+    <BrandLatticeBackdrop className="ds-auth-stage">
+      <main className="page-width account-main">
+        {wantsDemoHandoff && !hasDemoHandoff && <StatusBanner tone="info">{demoHandoffWarning(lang)}</StatusBanner>}
+        {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) ? (
+          <SurfaceCard className="ds-auth-card">
+            <p role="status" style={{ margin: 0, textAlign: 'center', color: 'var(--muted)' }}>
+              {id ? 'Memuat akun…' : 'Loading your account…'}
+            </p>
+          </SurfaceCard>
+        ) : authenticated && accountError ? (
+          <SurfaceCard className="ds-auth-card">
+            <div className="ds-auth-header">
+              <BrandMark size="sm" />
+              <h1>{id ? 'Akun belum termuat.' : 'Could not load your account.'}</h1>
+            </div>
+            <div className="hero-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Button variant="primary" onClick={loadAccount}>{id ? 'Coba lagi' : 'Try again'}</Button>
+              {lastDraftProfile() && (
+                <LinkButton variant="secondary" href="/app?offline=1">
+                  {id ? 'Draf offline' : 'Offline drafts'}
+                </LinkButton>
+              )}
+            </div>
+          </SurfaceCard>
+        ) : authenticated && account?.reason === 'revoked' ? (
+          <SurfaceCard className="ds-auth-card">
+            <div className="ds-auth-header">
+              <BrandMark size="sm" />
+              <h1>{id ? 'Akses ditangguhkan.' : 'Access suspended.'}</h1>
+              <p>{id ? 'Catatanmu tetap tersimpan.' : 'Your logs are still saved.'}</p>
+            </div>
+          </SurfaceCard>
+        ) : authenticated && !account?.profileReady ? (
+          showFullSetup ? (
+            <ProfileForm lang={lang} onSaved={loadAccount} onBackToQuick={() => setShowFullSetup(false)} />
+          ) : (
+            <QuickSetup lang={lang} onSaved={loadAccount} onFullSetup={() => setShowFullSetup(true)} />
+          )
+        ) : authenticated && account ? (
+          <SurfaceCard className="ds-auth-card ds-auth-card-wide">
+            <div className="ds-auth-header">
+              <BrandMark size="sm" />
+              <h1>{id ? 'Akses Kalre berakhir.' : 'Your Kalre access has ended.'}</h1>
+              <p>{id ? 'Catatanmu tetap tersimpan.' : 'Your logs are still saved.'}</p>
+            </div>
+            {telegramSignedIn ? (
+              <div className="account-form" style={{ marginBottom: 16 }}>
+                <p>{id ? 'Ketik /upgrade di bot Kalre untuk melihat paket Telegram Stars.' : 'Type /upgrade in the Kalre bot to see Telegram Stars plans.'}</p>
+                <LinkButton variant="primary" href={botUrl} target="_blank" rel="noreferrer">
+                  <Send size={17} aria-hidden="true" />{id ? 'Buka bot Kalre' : 'Open the Kalre bot'}
+                </LinkButton>
+                <Button variant="secondary" onClick={loadAccount}>{id ? 'Periksa akses' : 'Check access'}</Button>
+              </div>
+            ) : null}
+            <MembershipPanel lang={lang} />
+          </SurfaceCard>
+        ) : showTelegram ? (
+          <TelegramLogin lang={lang} onDone={finishTelegramLogin} onBack={() => {
+            clearTelegramLoginChallenge(); setShowTelegram(false);
+          }} />
+        ) : (
+          <SurfaceCard className="ds-auth-card" aria-labelledby="account-title">
+            <div className="ds-auth-header">
+              <a className="ds-back-pill" href="/landing">
+                <ArrowLeft size={15} aria-hidden="true" />{id ? 'Beranda' : 'Home'}
+              </a>
+              <BrandMark size="sm" />
+              <h1 id="account-title">
+                {mode === 'reset'
+                  ? (id ? 'Reset kata sandi.' : 'Reset your password.')
+                  : mode === 'signup'
+                    ? (id ? 'Mulai dengan Kalre.' : 'Get started with Kalre.')
+                    : (id ? 'Masuk ke Kalre.' : 'Sign in to Kalre.')}
+              </h1>
+              {mode === 'signup' && <p>{id ? 'Gratis selama beta tertutup. Tanpa kartu kredit.' : 'Free during closed beta. No card needed.'}</p>}
+            </div>
+
+            {mode !== 'reset' && (
+              <div className="telegram-login-option">
+                <div className="oauth-stack">
+                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => void run(() => signInWithProvider(googleProvider).then(() => {}))}>
+                    {id ? 'Lanjutkan dengan Google' : 'Continue with Google'}
+                  </Button>
+                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => void run(() => signInWithProvider(appleProvider).then(() => {}))}>
+                    {id ? 'Lanjutkan dengan Apple' : 'Continue with Apple'}
+                  </Button>
+                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => { setShowTelegram(true); setError(''); setNotice(''); }}>
+                    <ScanLine size={18} aria-hidden="true" />{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}
+                  </Button>
+                </div>
+                <p>{id ? 'atau gunakan email' : 'or use email'}</p>
+              </div>
+            )}
+
+            <form className="account-form" onSubmit={submit}>
+              <label>
+                Email
+                <input
+                  name="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  type="email"
+                  autoComplete="email"
+                  style={{ fontSize: 16 }}
+                  required
+                />
+              </label>
+              {disposableEmailHint && (
+                <StatusBanner tone="error">
+                  {id ? 'Email sementara tidak didukung. Pakai email aktif.' : 'Disposable emails are not allowed. Use an active email.'}
+                </StatusBanner>
+              )}
+              {mode !== 'reset' && (
+                <label>
+                  {id ? 'Kata sandi' : 'Password'}
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minLength={mode === 'signup' ? 8 : undefined}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    style={{ fontSize: 16 }}
+                  />
+                </label>
+              )}
+              {mode === 'signup' && (
+                <label className="terms-check">
+                  <input type="checkbox" required />
+                  <span>
+                    {id
+                      ? <>Saya menyetujui <a href="/terms" target="_blank" rel="noreferrer">ketentuan</a> dan telah membaca <a href="/privacy" target="_blank" rel="noreferrer">informasi privasi</a>.</>
+                      : <>I agree to the <a href="/terms" target="_blank" rel="noreferrer">terms</a> and have read the <a href="/privacy" target="_blank" rel="noreferrer">privacy information</a>.</>}
+                  </span>
+                </label>
+              )}
+              <Button variant="primary" size="lg" fullWidth type="submit" disabled={pending || disposableEmailHint}>
+                {mode === 'reset'
+                  ? (id ? 'Kirim tautan reset' : 'Send reset link')
+                  : mode === 'signup'
+                    ? (id ? 'Buat akun' : 'Create account')
+                    : (id ? 'Masuk' : 'Sign in')}{' '}
+                <ArrowRight size={18} aria-hidden="true" />
+              </Button>
+            </form>
+
+            <div className="account-links">
+              {mode === 'signin' && (
+                <button type="button" onClick={() => switchMode('reset')}>
+                  {id ? 'Lupa kata sandi?' : 'Forgot password?'}
+                </button>
+              )}
+              <button type="button" onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}>
+                {mode === 'signin'
+                  ? (id ? 'Buat akun' : 'Create an account')
+                  : (id ? 'Kembali ke halaman masuk' : 'Back to sign in')}
+              </button>
+            </div>
+          </SurfaceCard>
+        )}
+        {notice && <div className="ds-auth-card" style={{ marginTop: 12 }}><StatusBanner tone="success">{notice}</StatusBanner></div>}
+        {error && <div className="ds-auth-card" style={{ marginTop: 12 }}><StatusBanner tone="error">{error}</StatusBanner></div>}
+        {(session || telegramSignedIn) && (
+          <div style={{ marginTop: 14 }}>
+            <Button variant="secondary" disabled={pending} onClick={logout}>
+              <LogOut size={16} aria-hidden="true" />{id ? 'Keluar' : 'Sign out'}
+            </Button>
+          </div>
+        )}
+      </main>
+    </BrandLatticeBackdrop>
+    <Footer lang={lang} />
+  </div>;
+}

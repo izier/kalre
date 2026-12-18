@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "kalreapp"
+  },
+  "targets": {
+    "kalreapp": {
+      "hosting": {
+        "kalre": ["kalre"]
+      }
+    }
+  }
+}

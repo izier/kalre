@@ -1,0 +1,30 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "foodLogs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "dateKey", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "accessRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "requestedAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "telegramLoginApprovals", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "telegramBrowserSessions", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "growthVisits", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "draftReceipts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "aiUsage", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "accountLinkApprovals", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "aiCache", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "telegramUpdates", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
+}
