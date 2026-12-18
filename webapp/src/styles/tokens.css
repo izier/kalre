@@ -163,8 +163,8 @@
   --good-soft: #132a1c;
   --warn: #ffc44d;
   --warn-soft: #2d220d;
-  --danger: #ff6b70;
-  --danger-soft: #2e1416;
+  --danger: #ff8589;
+  --danger-soft: rgba(255, 107, 112, 0.18);
   --info: #7ab2ff;
   --info-soft: #10243e;
   --auth-accent-text: #ff9436;

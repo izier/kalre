@@ -4,11 +4,13 @@ const precache = __PRECACHE__;
 const shell = '/index.html';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll([
-    new Request(shell, { cache: 'reload' }),
-    '/logo.png', '/manifest.webmanifest', '/app-icon-192.png', '/app-icon-512.png',
-    ...precache
-  ])));
+  event.waitUntil(
+    caches.open(cacheName).then((cache) => cache.addAll([
+      new Request(shell, { cache: 'reload' }),
+      '/logo.png', '/manifest.webmanifest', '/app-icon-192.png', '/app-icon-512.png',
+      ...precache
+    ])).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {

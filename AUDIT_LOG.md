@@ -152,3 +152,18 @@
 | Live Browser Multi-Viewport Render (`320px–1600px+`) | `UNVERIFIED_RUNTIME` | Chrome DevTools MCP `list_pages` timed out after 1m0s awaiting manual `"Allow remote debugging?"` click in Chrome; mitigated via CSS breakpoint audit and SSR tests. |
 | Firestore Emulator Integration Suite | `UNVERIFIED_RUNTIME` | No Firebase Firestore emulator running locally (`22` tests skipped cleanly). |
 | Live Telegram Webhook & Gemini Runtime | `UNVERIFIED_RUNTIME` | Local audit mode without production secrets, live Telegram Bot API, or live Gemini API traffic; bot handlers verified with in-memory repository and mocked APIs. |
+
+---
+
+## Post-Deploy Live Inspection Fixes (`fix(post-deploy)`)
+
+### Live Findings Corrected
+1. **Service Worker activation pinned behind open tabs (`webapp/service-worker.js`):** New `sw.js` versions waited indefinitely while an existing `/app` tab remained open. Added `self.skipWaiting()` in `install` so updates activate promptly alongside `clients.claim()`.
+2. **Missing Sign In CTA on mobile (`390×844`):** `primitives.css` hid `.site-nav-signin` (`Sign in` / `Masuk`) below `820px` while `.lk-hero` had no hamburger menu, leaving returning mobile users with signup CTAs only. Restored `.site-nav-signin` in mobile headers with compact `<= 640px` and `<= 375px` sizing.
+3. **Hero layout jump, mobile typography tightness & Lunch Comparator polish:** Added desktop `.lk-specimen` `min-height: 410px` and top-aligned `.lk-hero-grid`, loosened mobile H1 letter-spacing (`-0.02em`), made stacked mobile hero CTAs full-width (`100%`), standardized comparator macro units (`Protein 37g`, `Gula ~6g`, `K 50g · L 16g`), styled failing protein metrics in muted/danger colors rather than passing orange, boosted dark-mode `--danger`/`--danger-soft` badge contrast, and synced static `<title>`/`<meta name="description">` in `webapp/index.html`.
+
+### Verification (`audit/5-cycle-polish`)
+- `npm run typecheck`: Exit `0`
+- `npm run build`: Exit `0` (`vite build`: 2,357 modules in `9.18s`; `App-M0o1ku11.js`: `105.73 kB` / `32.93 kB` gzip)
+- `npm --workspace=webapp run test`: Exit `0` (`5/5` files, `18/18` passed)
+- `npm --workspace=backend run test`: Exit `0` (`40/41` suites, `321` passed / `22` skipped without Firestore emulator)

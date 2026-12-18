@@ -980,7 +980,7 @@ export function MealComparatorSection({ lang, signupUrl }: { lang: Language; sig
                   <small className="lk-lunch-sub">{id ? opt.noteId : opt.noteEn}</small>
                   <div className="lk-lunch-macros tabular-nums">
                     <span aria-hidden="true"><Flame size={13} /> ~{n(calShown)} {id ? 'kkal' : 'kcal'}</span>
-                    <b aria-hidden="true">{nutrientLabel('protein', protShown, lang)}</b>
+                    <b aria-hidden="true" className={row?.eligibility === 'below-protein' ? 'is-metric-fail' : undefined}>{`Protein ${protShown}g`}</b>
                     <span aria-hidden="true">{id ? `Gula ~${sugarShown}g` : `Sugar ~${sugarShown}g`}</span>
                     <span aria-hidden="true">{id ? 'K' : 'C'} {carbsShown}g · {id ? 'L' : 'F'} {fatShown}g</span>
                     <span className="sr-only">
