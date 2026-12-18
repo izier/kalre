@@ -155,7 +155,7 @@ body {
 .date-chip.active {
   background: var(--hero-bg);
   border-color: var(--hero-bg);
-  color: #fff;
+  color: var(--on-hero);
 }
 
 .date-chip.active span {
@@ -298,7 +298,7 @@ body {
 
 .btn-primary {
   background: var(--hero-bg);
-  color: #fff;
+  color: var(--on-hero);
 }
 
 .btn-secondary {
@@ -327,7 +327,7 @@ body {
 .btn-danger {
   background: var(--danger);
   border: 1px solid var(--danger);
-  color: #ffffff;
+  color: var(--on-solid);
 }
 
 .btn:disabled {
@@ -492,8 +492,7 @@ body {
 }
 
 .entry-editor::backdrop {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
+  background: var(--scrim);
 }
 
 @media (min-width: 720px) {
@@ -654,12 +653,13 @@ select:focus-visible,
 
 .energy-hero {
   padding: 17px 17px 14px;
-  background: linear-gradient(120deg, var(--hero-bg), var(--hero-end));
-  color: #fff;
+  background: var(--hero-bg);
+  border-bottom: 1px solid var(--border);
+  color: var(--on-hero);
 }
 
 .energy-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.energy-top h2, .energy-top p, .energy-stats dt { color: #d7e7de; font-size: 12px; font-weight: 600; }
+.energy-top h2, .energy-top p, .energy-stats dt { color: var(--on-hero-muted); font-size: 12px; font-weight: 600; }
 .energy-top h2 { font-size: 14px; }
 .energy-value {
   margin: 3px 0 0;
@@ -674,15 +674,15 @@ select:focus-visible,
 .energy-top p { margin-top: 3px; }
 .energy-ring { width: clamp(67px, 23vw, 108px); flex: none; }
 .energy-ring circle { fill: none; stroke-width: 9px; }
-.energy-ring-track { stroke: rgba(239, 252, 241, 0.18); }
+.energy-ring-track { stroke: var(--ring-track); }
 .energy-ring-fill { stroke: var(--hero-accent); stroke-linecap: round; }
-.energy-ring text { fill: #fff; font-weight: 750; font-size: 22px; }
+.energy-ring text { fill: var(--on-hero); font-weight: 750; font-size: 22px; }
 .energy-stats {
   display: grid;
   grid-template-columns: 0.88fr 1fr 1.15fr;
   gap: 10px;
   align-items: end;
-  border-top: 1px solid rgba(236, 250, 241, 0.23);
+  border-top: 1px solid var(--hero-divider);
   padding-top: 11px;
   margin-top: 11px;
 }
@@ -693,7 +693,7 @@ select:focus-visible,
 .macro-protein { --macro-color: var(--macro-protein); }
 .macro-carbs { --macro-color: var(--macro-carbs); }
 .macro-fat { --macro-color: var(--macro-fat); }
-.macro-fiber { --macro-color: var(--macro-fiber, #10b981); }
+.macro-fiber { --macro-color: var(--macro-fiber); }
 .macro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin-top: 11px; }
 .macro-label { color: var(--muted); font-size: 12px; font-weight: 600; }
 .macro-value { font-size: 12px; color: var(--muted); margin: 2px 0 5px; }

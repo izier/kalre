@@ -1,4 +1,4 @@
-/* Kalre × Slera Design System v2.0 — 12 Reusable iOS/Liquid-Glass Primitives */
+/* Kalre Design System — Reusable iOS/Liquid-Glass Primitives */
 
 /* 1. BrandMark & Lattice Backdrop */
 .ds-brand-mark {
@@ -23,7 +23,7 @@
   align-items: center;
   justify-content: center;
   background: var(--brand-orange);
-  color: #ffffff;
+  color: var(--on-solid);
   flex-shrink: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -129,12 +129,12 @@
 
 .ds-btn--primary {
   background: var(--brand-orange);
-  color: #09090b;
-  box-shadow: 0 4px 16px rgba(255, 134, 26, 0.24);
+  color: var(--on-brand);
+  box-shadow: var(--shadow);
 }
 
 .ds-btn--primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--brand-orange-hover);
 }
 
 .ds-btn--ink {
@@ -663,8 +663,7 @@ button.ds-list-row:hover {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(9, 9, 11, 0.42);
-  backdrop-filter: blur(6px);
+  background: var(--scrim);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -792,14 +791,14 @@ button.ds-list-row:hover {
   border-radius: 999px;
   border: 1px solid var(--glass-border);
   background: var(--brand-orange);
-  color: #09090b;
+  color: var(--on-brand);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 28px rgba(255, 134, 26, 0.32);
+  box-shadow: var(--glass-shadow);
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform var(--motion-fast) var(--motion-ease);
+  transition: transform var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
 }
 
 .ds-mobile-action-orb:active {
@@ -967,13 +966,44 @@ button.ds-list-row:hover {
 
 .public-site .site-button-orange {
   background: var(--brand-orange);
-  color: #09090b;
+  color: var(--on-brand);
   border-color: transparent;
 }
 
 .public-site .site-button-orange:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--brand-orange-hover);
   border-color: transparent;
+}
+
+.ds-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ds-sheet-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.ds-shell-topbar-actions,
+.ds-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ds-banner-copy {
+  margin: 0;
+}
+
+.ds-banner-note {
+  margin-top: 6px;
+  margin-bottom: 0;
 }
 
 @media (max-width: 900px) {

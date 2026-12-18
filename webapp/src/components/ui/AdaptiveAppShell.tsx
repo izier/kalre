@@ -154,7 +154,7 @@ export function AdaptiveAppShell({
       <div className="ds-shell-main">
         <header className="ds-shell-topbar">
           <BrandMark size="sm" />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="ds-shell-topbar-actions">
             <IconCircleButton
               onClick={onToggleTheme}
               title={labels.themeToggle}

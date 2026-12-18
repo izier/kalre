@@ -395,7 +395,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
         <StatusBanner
           tone="info"
           action={
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="ds-inline-actions">
               <Button variant="primary" size="sm" disabled={verifyBusy} onClick={() => void resendVerificationEmail()}>
                 {shell.verifyEmailResend}
               </Button>
@@ -405,10 +405,10 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
             </div>
           }
         >
-          <p style={{ margin: 0 }}>
+          <p className="ds-banner-copy">
             {shell.verifyEmailPrompt}{unverifiedEmail ? ` (${unverifiedEmail})` : ''}
           </p>
-          {verifyNotice && <p className="muted" style={{ marginTop: 6, marginBottom: 0 }}>{verifyNotice}</p>}
+          {verifyNotice && <p className="muted ds-banner-note">{verifyNotice}</p>}
         </StatusBanner>
       )}
       {error && !accessExpired && !(tab === 'today' && dateSwitchError) && (

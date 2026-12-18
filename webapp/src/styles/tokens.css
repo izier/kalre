@@ -1,4 +1,4 @@
-/* Kalre × Slera Design System v2.0 — Editorial Liquid Minimalism Tokens */
+/* Kalre Design System — Editorial Liquid Minimalism Tokens */
 
 :root,
 [data-theme='kalre'] {
@@ -16,7 +16,23 @@
   --control-border: rgba(9, 9, 11, 0.16);
   --text: #09090b;
   --muted: #52525b;
-  --text-tertiary: #8e8e93;
+  --text-tertiary: #71717a;
+
+  /* Semantic Contrast, Hero & Chrome Tokens — Light */
+  --on-brand: #09090b;
+  --on-solid: #ffffff;
+  --on-hero: #ffffff;
+  --on-hero-muted: #d4d4d8;
+  --on-hero-pill-bg: rgba(255, 255, 255, 0.14);
+  --on-primary-active: #ffffff;
+  --ring-track: rgba(255, 255, 255, 0.22);
+  --hero-divider: rgba(255, 255, 255, 0.18);
+  --surface-qr: #ffffff;
+  --surface-camera: #09090b;
+  --scrim: rgba(9, 9, 11, 0.45);
+  --brand-orange-hover: #ff9838;
+  --danger-solid: #c8232c;
+  --focus-ring: #9e3f00;
 
   /* Liquid Glass Chrome — Light */
   --glass: rgba(255, 255, 255, 0.78);
@@ -96,7 +112,23 @@
   --control-border: rgba(255, 255, 255, 0.18);
   --text: #fafafa;
   --muted: #a1a1aa;
-  --text-tertiary: #71717a;
+  --text-tertiary: #8e8e95;
+
+  /* Semantic Contrast, Hero & Chrome Tokens — Dark */
+  --on-brand: #09090b;
+  --on-solid: #ffffff;
+  --on-hero: #ffffff;
+  --on-hero-muted: #d4d4d8;
+  --on-hero-pill-bg: rgba(255, 255, 255, 0.14);
+  --on-primary-active: #09090b;
+  --ring-track: rgba(255, 255, 255, 0.22);
+  --hero-divider: rgba(255, 255, 255, 0.18);
+  --surface-qr: #ffffff;
+  --surface-camera: #09090b;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --brand-orange-hover: #ff9838;
+  --danger-solid: #dc2626;
+  --focus-ring: #ff9436;
 
   /* Liquid Glass Chrome — Dark */
   --glass: rgba(24, 24, 27, 0.76);

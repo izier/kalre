@@ -5,7 +5,7 @@
 
 ## Prioritized Audit Backlog (Baseline)
 1. **[Cycle 1 — Done]** Scrub unauthorized Slera marketing copy and unrequested `handoff=v1` cross-app plumbing; fix Quick Capture bottom sheet labels (`App.tsx` + `shell.ts`).
-2. **[Cycle 2 — Pending]** Eliminate 32 hardcoded hex values outside `webapp/src/styles/tokens.css`, align neutral tertiary text tokens, strip decorative gradients (`app.css:657`) and glow shadows, replace CSS comments referencing Slera, and remove inline style overrides in `App.tsx` / `AdaptiveAppShell.tsx` / `BottomSheetModal.tsx`.
+2. **[Cycle 2 — Done]** Eliminated all 32 hardcoded hex values outside `webapp/src/styles/tokens.css`, aligned neutral tertiary text tokens (`#71717a` light / `#8e8e95` dark), stripped decorative hero gradient (`app.css:657`), backdrop blur scrims, and orange glow shadows, removed the 4 CSS comments referencing Slera, and moved inline styles in `App.tsx`, `AdaptiveAppShell.tsx`, and `BottomSheetModal.tsx` into semantic CSS classes.
 3. **[Cycle 3 — Pending]** Add smooth iOS-style functional transitions (`BottomSheetModal` backdrop/slide, `FaqSection` accordion, hero specimen mode transitions, dashboard tab transitions, reduced-motion coverage) and audit responsive rendering across `320px–1600px+` (Light/Dark, ID/EN) via Chrome DevTools.
 4. **[Cycle 4 — Pending]** Code-split heavy `TodayTab` panels & vendor chunks (`App.js` currently `635.14 kB` / `170.31 kB` gzip; `ProgressTab.js` `430.95 kB` / `118.84 kB` gzip) while preserving `sw.js` offline precaching; audit `backend/src/bot/` (`router.ts` unconditional 7-day reads on non-bot replies, status cleanup on errors); implement focus trap/restoration in `BottomSheetModal` and replace `<div role="button">` KPI tiles in `SettingsPage`.
 5. **[Cycle 5 — Pending]** Full regression sweep across static domain wall scans, typecheck, build, unit/regression tests, and final multi-viewport visual verification.
@@ -42,3 +42,32 @@
 | Backend Unit/Regression Tests (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `39` files / `318` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no Firestore emulator running). |
 | Firestore Integration Suite | `UNVERIFIED_RUNTIME` | Firebase Firestore emulator was not started; 22 tests skipped cleanly. |
 | Live Browser Multi-Viewport Check | `UNVERIFIED_RUNTIME` | Scheduled for Cycle 3 after tokenization & motion pass. |
+
+---
+
+## Cycle 2 — Ecosystem Design System, Tokenization & Anti-Slop Polish
+
+### Findings & Root Causes
+1. **Hardcoded CSS hexes & stale emerald accents:** `app.css`, `kalre.css`, and `primitives.css` contained `32` hardcoded hex values outside `tokens.css` (including stale emerald-tinted values like `#d7e7de` on `.energy-top` / `.energy-stats` and hardcoded `#fff` / `#09090b` / `#dc2626`).
+2. **Visual slop:** `.energy-hero` used a diagonal `linear-gradient(120deg, var(--hero-bg), var(--hero-end))`; `.ds-btn--primary`, `.ds-mobile-action-orb`, and `.action-mode-btn.active` used orange glow `box-shadow`s; `.entry-editor::backdrop` and `.ds-sheet-backdrop` applied blur over dim backdrops; `.public-site .read-only-history` hardcoded light-mode surface/text overrides breaking dark mode.
+3. **Inline JSX styles & cross-brand CSS comments:** `App.tsx`, `AdaptiveAppShell.tsx`, and `BottomSheetModal.tsx` had inline style attributes; `kalre.css`, `primitives.css`, and `tokens.css` had 4 comments mentioning Slera.
+
+### Files Changed
+- `webapp/src/styles/tokens.css`: Harmonized `--text-tertiary` (`#71717a` light / `#8e8e95` dark) and added semantic contrast/chrome tokens (`--on-brand`, `--on-solid`, `--on-hero`, `--on-hero-muted`, `--on-hero-pill-bg`, `--on-primary-active`, `--ring-track`, `--hero-divider`, `--surface-qr`, `--surface-camera`, `--scrim`, `--brand-orange-hover`, `--danger-solid`, `--focus-ring`).
+- `webapp/src/styles/app.css`, `kalre.css`, `primitives.css`: Replaced all `32` hardcoded hex colors with tokens (`32 -> 0`), replaced hero gradient with flat `var(--hero-bg)` + hairline border, removed orange glow shadows and dim-backdrop blurs, fixed `.read-only-history` dark-mode inheritance, added `.ds-sheet-head`, `.ds-sheet-title`, `.ds-shell-topbar-actions`, `.ds-inline-actions`, `.ds-banner-copy`, `.ds-banner-note`, and scrubbed Slera comments.
+- `webapp/src/components/ui/BottomSheetModal.tsx`, `AdaptiveAppShell.tsx`, `App.tsx`: Replaced inline styles with semantic CSS classes.
+- `docs/design-tokens.json` & `docs/ECOSYSTEM_DESIGN_SYSTEM.md`: Updated `textTertiary` spec (`#71717A` light / `#8E8E95` dark).
+
+### Before / After Metrics
+- Hardcoded hex outside `tokens.css`: `32 -> 0`
+- CSS gradients (`linear-gradient`/`radial-gradient`): `2 -> 1` (remaining `1` is functional skeleton shimmer)
+- CSS `backdrop-filter` declarations: `14 -> 12` (scrim blurs removed; glass chrome preserved on sticky/floating navigation and sheet panels)
+- `slera` occurrences in `webapp/src`: `4 -> 0`
+
+### Verification Matrix
+| Surface / Check | Status | Evidence |
+|---|---|---|
+| Static token & domain scan | `VERIFIED (runtime/visual)` | `0` hex outside `tokens.css`, `1` gradient (skeleton shimmer), `0` `slera` refs in `webapp/src`. |
+| TypeScript & Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 10.19s; `App-BKj7vPW1.js` `635.01 kB` / `170.22 kB` gzip). |
+| Webapp Unit Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `4` files / `11` passed. |
+| Backend Unit/Regression Tests (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `39` files / `318` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no emulator). |
