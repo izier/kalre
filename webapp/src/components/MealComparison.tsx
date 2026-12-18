@@ -22,10 +22,9 @@ import type { DailyTargets } from '../../../backend/src/types/domain';
 import type { Language } from '../i18n/translations';
 import { nutrientLabel } from '../i18n/labels';
 import { apiErrorMessage } from '../i18n/apiFeedback';
-import { formatNumber } from '../utils/numberFormat';
+import { formatNumber, formatRupiah } from '../utils/numberFormat';
 
-export const formatRupiah = (value: number, lang: Language) =>
-  new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value);
+export { formatRupiah };
 
 export function ScannedOrder({ scan, lang }: { scan: MenuScan; lang: Language }) {
   if (scan.type === 'menu') return null;

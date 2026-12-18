@@ -157,11 +157,12 @@ export async function handleTextActivityLog(
     await showPendingActivity(ctx, repo, user, 'text', estimate, statusMsg.message_id);
   } catch (err) {
     console.error('[Kalre] estimateActivityFromText error:', err);
+    const errMsg = err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric');
     await ctx.api.editMessageText(
       ctx.chat!.id,
       statusMsg.message_id,
-      err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric')
-    );
+      errMsg
+    ).catch(() => ctx.reply(errMsg));
   }
 }
 
@@ -226,11 +227,12 @@ export async function handleActivityRevision(
     }
   } catch (err) {
     console.error('[Kalre] refineActivityEstimate error:', err);
+    const errMsg = err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric');
     await ctx.api.editMessageText(
       ctx.chat!.id,
       statusMsg.message_id,
-      err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric')
-    );
+      errMsg
+    ).catch(() => ctx.reply(errMsg));
   }
 }
 

@@ -26,7 +26,7 @@ import { GoalEditor } from './GoalEditor';
 import { InstallControls } from './InstallControls';
 import { AccountLinkingCard, MembershipPanel } from './MembershipPanel';
 import { accountSettingsHref } from '../i18n/billing';
-import { GroupedSection, IconCircleButton, ListRow, MetricTile, PageHeader } from './ui';
+import { GroupedSection, IconCircleButton, ListRow, PageHeader } from './ui';
 
 export type SettingsPane = 'profile' | 'account' | 'membership' | 'preferences' | 'device' | 'admin';
 
@@ -280,18 +280,22 @@ export function SettingsPage({
           </div>
 
           <div className="settings-kpi-pair">
-            <div onClick={() => selectPane('membership')} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') selectPane('membership'); }} style={{ cursor: 'pointer' }}>
-              <MetricTile
-                label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Zap size={13} aria-hidden="true" /> {id ? 'Sisa cek' : 'Checks left'}</span>}
-                value={data?.aiQuota ? (data.aiQuota.limit ? `${data.aiQuota.remaining}/${data.aiQuota.limit}` : (id ? 'Aktif' : 'Active')) : '—'}
-              />
-            </div>
-            <div onClick={() => selectPane('profile')} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') selectPane('profile'); }} style={{ cursor: 'pointer' }}>
-              <MetricTile
-                label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Flame size={13} aria-hidden="true" /> {id ? 'Target' : 'Target'}</span>}
-                value={data?.user.targets ? `${formatNumber(data.user.targets.calories, lang)}` : '—'}
-              />
-            </div>
+            <button
+              type="button"
+              className={`settings-kpi-tile${activePane === 'membership' ? ' active' : ''}`}
+              onClick={() => selectPane('membership')}
+            >
+              <span className="settings-kpi-label"><Zap size={13} aria-hidden="true" /> {id ? 'Sisa cek' : 'Checks left'}</span>
+              <strong className="tabular-nums">{data?.aiQuota ? (data.aiQuota.limit ? `${data.aiQuota.remaining}/${data.aiQuota.limit}` : (id ? 'Aktif' : 'Active')) : '—'}</strong>
+            </button>
+            <button
+              type="button"
+              className={`settings-kpi-tile${activePane === 'profile' ? ' active' : ''}`}
+              onClick={() => selectPane('profile')}
+            >
+              <span className="settings-kpi-label"><Flame size={13} aria-hidden="true" /> {id ? 'Target' : 'Target'}</span>
+              <strong className="tabular-nums">{data?.user.targets ? `${formatNumber(data.user.targets.calories, lang)}` : '—'}</strong>
+            </button>
           </div>
 
           {renderGroup('account')}

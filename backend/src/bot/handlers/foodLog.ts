@@ -211,11 +211,12 @@ export async function handleTextFoodLog(
     }
   } catch (err) {
     console.error('[Kalre] estimateFoodFromText error:', err);
+    const errMsg = err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric');
     await ctx.api.editMessageText(
       ctx.chat!.id,
       statusMsg.message_id,
-      err instanceof EvidenceInputError || err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric')
-    );
+      errMsg
+    ).catch(() => ctx.reply(errMsg));
   }
 }
 
@@ -286,11 +287,12 @@ export async function handleFoodRevision(
     }
   } catch (err) {
     console.error('[Kalre] refineFoodEstimate error:', err);
+    const errMsg = err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric');
     await ctx.api.editMessageText(
       ctx.chat!.id,
       statusMsg.message_id,
-      err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric')
-    );
+      errMsg
+    ).catch(() => ctx.reply(errMsg));
   }
 }
 
@@ -371,11 +373,12 @@ export function registerFoodLogHandlers(
       );
     } catch (err) {
       console.error('[Kalre] readLogPhoto error:', err instanceof Error ? err.name : 'Unknown');
+      const errMsg = err instanceof AiQuotaExceededError ? err.message : t(user.language, 'photoAnalysisUnavailable');
       await ctx.api.editMessageText(
         ctx.chat!.id,
         statusMsg.message_id,
-        err instanceof AiQuotaExceededError ? err.message : t(user.language, 'photoAnalysisUnavailable')
-      );
+        errMsg
+      ).catch(() => ctx.reply(errMsg));
     }
   });
 

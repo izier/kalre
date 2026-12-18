@@ -7,7 +7,7 @@
 1. **[Cycle 1 — Done]** Scrub unauthorized Slera marketing copy and unrequested `handoff=v1` cross-app plumbing; fix Quick Capture bottom sheet labels (`App.tsx` + `shell.ts`).
 2. **[Cycle 2 — Done]** Eliminated all 32 hardcoded hex values outside `webapp/src/styles/tokens.css`, aligned neutral tertiary text tokens (`#71717a` light / `#8e8e95` dark), stripped decorative hero gradient (`app.css:657`), backdrop blur scrims, and orange glow shadows, removed the 4 CSS comments referencing Slera, and moved inline styles in `App.tsx`, `AdaptiveAppShell.tsx`, and `BottomSheetModal.tsx` into semantic CSS classes.
 3. **[Cycle 3 — Done]** Added GPU-composited sheet mount/unmount transitions & scroll lock (`BottomSheetModal.tsx`, `primitives.css`), smooth CSS grid-row `0fr -> 1fr` FAQ accordion & specimen enter transitions (`LandingShowcase.tsx`, `landing.css`), tab panel enter transitions (`App.tsx`), mobile `>= 44px` interactive chip/button targets + `320px` dock/header tightening, `@media (prefers-reduced-motion: reduce)` parity, and SSR/dialog/domain tests (`uiMotionAndDomain.test.tsx`). Live Chrome DevTools rendering marked `UNVERIFIED_RUNTIME` due to remote-debugging approval timeout.
-4. **[Cycle 4 — Pending]** Code-split heavy `TodayTab` panels & vendor chunks (`App.js` currently `635.14 kB` / `170.31 kB` gzip; `ProgressTab.js` `430.95 kB` / `118.84 kB` gzip) while preserving `sw.js` offline precaching; audit `backend/src/bot/` (`router.ts` unconditional 7-day reads on non-bot replies, status cleanup on errors); implement focus trap/restoration in `BottomSheetModal` and replace `<div role="button">` KPI tiles in `SettingsPage`.
+4. **[Cycle 4 — Done]** Extracted `formatRupiah` to `numberFormat.ts`, lazy-loaded `TodayTab` sub-panels (`PhotoLog`, `CatalogLog`, `MealCheck`, `AdaptiveMeals`, `DiaryEntryEditor`), split vendor chunks in `vite.config.ts` (`App.js` `635.74 kB -> 105.73 kB`, `ProgressTab.js` `430.95 kB -> 23.62 kB`, `index.js` `248.84 kB -> 25.15 kB`, zero `>500 kB` chunk warnings, clean `sw.js` precache), memoized `MealComparator` calculations, added keyboard focus trap & opener focus restoration in `BottomSheetModal`, converted `SettingsPage` KPI cards to semantic `<button className="settings-kpi-tile">` elements, guarded SSR globals in `install.ts`, skipped unnecessary 7-day range queries on non-bot Telegram replies in `router.ts`, and added `ctx.reply` fallbacks on status-edit errors in `mealCheck.ts`, `foodLog.ts`, `activity.ts`, and `consult.ts`.
 5. **[Cycle 5 — Pending]** Full regression sweep across static domain wall scans, typecheck, build, unit/regression tests, and final multi-viewport visual verification.
 
 ---
@@ -93,3 +93,38 @@
 | TypeScript & Production Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 10.80s). |
 | Webapp Unit & SSR Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `5` files / `17` passed (including `6` new tests in `uiMotionAndDomain.test.tsx`). |
 | Live Multi-Viewport Chrome DevTools Render (`320px–1600px+`) | `UNVERIFIED_RUNTIME` | Chrome DevTools MCP `list_pages` timed out after 1m0s awaiting interactive `"Allow remote debugging?"` approval in Chrome; mitigated via CSS breakpoint audit and Vitest SSR/attribute verification. |
+
+---
+
+## Cycle 4 — Performance Optimization, End-to-End Flows & UX Friction Reduction
+
+### Findings & Root Causes
+1. **Initial JS bundle bloat (`TodayTab.tsx` + unsplit vendors):** `App.js` was `635.74 kB` (`170.51 kB` gzip), `ProgressTab.js` `430.95 kB` (`118.84 kB` gzip), and `index.js` `248.84 kB` (`77.92 kB` gzip), triggering Vite `>500 kB` warnings. `TodayTab.tsx` eagerly imported `PhotoLog` (`@zxing`), `CatalogLog`, `MealCheck` (`850`-line `MealComparison`), `AdaptiveMeals`, `DiaryEntryEditor`, and re-exported `formatRupiah` from `MealComparison.tsx`.
+2. **Focus & semantics accessibility gaps:** `BottomSheetModal` did not trap `Tab`/`Shift+Tab` focus or restore focus to the trigger control on close; `SettingsPage` wrapped `<MetricTile>` in `<div role="button">` instead of semantic `<button>` elements; `utils/install.ts` accessed `window.addEventListener` unconditionally at module evaluation time (breaking SSR imports).
+3. **Unnecessary Firestore reads & error fallback gap in Telegram bot:** `router.ts` queried 7 days of both food and activity logs on every reply even when `reply_to_message.from.is_bot === false`; catch blocks in `mealCheck.ts`, `foodLog.ts`, `activity.ts`, and `consult.ts` did not fall back to `ctx.reply` if `editMessageText` rejected.
+
+### Files Changed
+- `webapp/src/utils/numberFormat.ts` & `webapp/src/components/MealComparison.tsx`: Moved `formatRupiah` into `numberFormat.ts` and re-exported it from `MealComparison.tsx`.
+- `webapp/src/components/TodayTab.tsx`: Lazy-loaded `PhotoLog`, `CatalogLog`, `MealCheck`, `AdaptiveMeals`, `FoodEntryEditor`, and `ActivityEntryEditor` with `<Suspense>`.
+- `webapp/vite.config.ts`: Added `manualChunks` separating `vendor-firebase`, `vendor-charts`, `vendor-zxing`, `vendor-icons`, and `vendor-react`.
+- `webapp/src/components/LandingShowcase.tsx`: Wrapped `MealComparator` `choices` and `ranked` computations in `useMemo`.
+- `webapp/src/components/ui/BottomSheetModal.tsx`: Added `tabIndex={-1}`, initial focus placement, `Tab`/`Shift+Tab` keyboard focus trap, and focus restoration to the opener element on close.
+- `webapp/src/components/SettingsPage.tsx` & `webapp/src/styles/kalre.css`: Replaced both `<div role="button">` KPI wrappers with semantic `<button type="button" className="settings-kpi-tile">` buttons + `.settings-kpi-label`.
+- `webapp/src/utils/install.ts`: Added `typeof window !== 'undefined'` / `navigator` guards for SSR safety.
+- `webapp/src/__tests__/uiMotionAndDomain.test.tsx`: Added test verifying `SettingsPage` renders `.settings-kpi-tile` buttons with zero `role="button"`.
+- `backend/src/bot/router.ts`, `mealCheck.ts`, `foodLog.ts`, `activity.ts`, `consult.ts`: Skipped 7-day range queries when replying to `from.is_bot === false`, and chained `.catch(() => ctx.reply(errMsg))` on status-message error edits.
+- `backend/tests/botHardening.regression.test.ts`: Added 3 regression tests covering non-bot reply read skipping, bot-card reply revision lookup, and `mealCheck` error fallback.
+
+### Before / After Metrics
+- `App.js`: `635.74 kB` (`170.51 kB` gzip) -> `105.73 kB` (`32.94 kB` gzip) (`-83.4%` raw / `-80.7%` gzip)
+- `ProgressTab.js`: `430.95 kB` (`118.84 kB` gzip) -> `23.62 kB` (`7.84 kB` gzip) (`-94.5%` raw)
+- `index.js`: `248.84 kB` (`77.92 kB` gzip) -> `25.15 kB` (`8.64 kB` gzip) (`-89.9%` raw)
+- Vite `>500 kB` chunk warnings: `1 -> 0`
+- `sw.js` precache scope: `7` core offline files (excludes `vendor-zxing` & `vendor-charts`)
+
+### Verification Matrix
+| Surface / Check | Status | Evidence |
+|---|---|---|
+| TypeScript & Production Build (`npm run typecheck`, `npm run build`) | `VERIFIED (runtime/visual)` | Exit `0` (2,357 modules built in 11.14s, zero chunk size warnings, `sw.js` precache verified). |
+| Webapp Unit & SSR Tests (`npm --workspace=webapp run test`) | `VERIFIED (runtime/visual)` | `5` files / `18` passed. |
+| Backend Unit & Hardening Tests (`npm --workspace=backend run test`) | `VERIFIED (runtime/visual)` | `40` files / `321` passed, `1` file (`firestore.integration.test.ts`, 22 tests) skipped (no emulator). |

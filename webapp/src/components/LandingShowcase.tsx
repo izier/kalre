@@ -603,29 +603,35 @@ export function MealComparatorSection({ lang, signupUrl }: { lang: Language; sig
   const maxFatG = guardMode === 'fat' && maxFatParse.valid ? maxFatParse.value : null;
   const maxCalories = guardMode === 'calories' && maxCalParse.valid ? maxCalParse.value : null;
 
-  const choices = activeGroup.options.map((opt) => ({
-    label: id ? opt.labelId : opt.labelEn,
-    priceIdr: parseBudgetInput(priceMap[opt.id] ?? '').value,
-    servings: parseServingsInput(servingsMap[opt.id] ?? '').value,
-    available: true,
-    calories: opt.calories,
-    proteinG: opt.proteinG,
-    carbsG: opt.carbsG,
-    fatG: opt.fatG,
-    fiberG: opt.fiberG,
-    sugarG: opt.sugarG,
-    components: [opt.labelId]
-  }));
+  const choices = useMemo(
+    () => activeGroup.options.map((opt) => ({
+      label: id ? opt.labelId : opt.labelEn,
+      priceIdr: parseBudgetInput(priceMap[opt.id] ?? '').value,
+      servings: parseServingsInput(servingsMap[opt.id] ?? '').value,
+      available: true,
+      calories: opt.calories,
+      proteinG: opt.proteinG,
+      carbsG: opt.carbsG,
+      fatG: opt.fatG,
+      fiberG: opt.fiberG,
+      sugarG: opt.sugarG,
+      components: [opt.labelId]
+    })),
+    [activeGroup, id, priceMap, servingsMap]
+  );
 
-  const ranked = inputsValid
-    ? rankChoices(choices, priority, ceiling, 550, '', 30, minProteinG, {
-      minProteinG,
-      maxSugarG,
-      maxFatG,
-      maxCalories,
-      lang
-    })
-    : null;
+  const ranked = useMemo(
+    () => (inputsValid
+      ? rankChoices(choices, priority, ceiling, 550, '', 30, minProteinG, {
+        minProteinG,
+        maxSugarG,
+        maxFatG,
+        maxCalories,
+        lang
+      })
+      : null),
+    [inputsValid, choices, priority, ceiling, minProteinG, maxSugarG, maxFatG, maxCalories, lang]
+  );
   const winnerIdx = ranked?.recommended ?? null;
   const liveCopy = useMemo(() => (
     ranked ? buildComparisonCopy({

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -33,16 +33,10 @@ import { apiErrorMessage } from '../i18n/apiFeedback';
 import { dashboardText } from '../i18n/dashboard';
 import { activityDurationLabel, capitalize, countLabel, intensityLabel, mealLabel, nutrientLabel } from '../i18n/labels';
 import { uiText, type Language } from '../i18n/translations';
-import { PhotoLog } from './PhotoLog';
-import { CatalogLog } from './CatalogLog';
-import { MealCheck } from './MealCheck';
-import { ActivityEntryEditor, FoodEntryEditor } from './DiaryEntryEditor';
 import { foodPortionLabel } from '../../../backend/src/services/foodComponents';
 import { foodEvidenceLabel } from '../../../backend/src/services/foodEvidence';
-import { AdaptiveMeals } from './AdaptiveMeals';
 import { OfflineDraftQueue, type LocalPhoto } from './OfflineDrafts';
 import { makeDraft, removeLocalDraft, saveLocalDraft, submitQuickDraft, type QuickDraft } from '../utils/offlineDrafts';
-import { formatRupiah } from './MealComparison';
 import { DiaryStatus, RepeatMeals } from './DiaryMeals';
 import {
   formatDisplayDate,
@@ -51,7 +45,14 @@ import {
   shiftDateKey,
   shortWeekday
 } from '../utils/dateFormat';
-import { formatNumber } from '../utils/numberFormat';
+import { formatNumber, formatRupiah } from '../utils/numberFormat';
+
+const PhotoLog = lazy(() => import('./PhotoLog').then((m) => ({ default: m.PhotoLog })));
+const CatalogLog = lazy(() => import('./CatalogLog').then((m) => ({ default: m.CatalogLog })));
+const MealCheck = lazy(() => import('./MealCheck').then((m) => ({ default: m.MealCheck })));
+const AdaptiveMeals = lazy(() => import('./AdaptiveMeals').then((m) => ({ default: m.AdaptiveMeals })));
+const FoodEntryEditor = lazy(() => import('./DiaryEntryEditor').then((m) => ({ default: m.FoodEntryEditor })));
+const ActivityEntryEditor = lazy(() => import('./DiaryEntryEditor').then((m) => ({ default: m.ActivityEntryEditor })));
 import { triggerHaptic } from '../utils/native';
 import type { SharedIntake } from '../utils/shareTarget';
 import type { DemoHandoff } from '../utils/demoHandoff';
@@ -675,7 +676,7 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
 
           {selectedDate === data.todayKey && !data.mealPlanningRestricted &&
             data.todayLogs.some((entry) => entry.mealType === 'lunch' && !entry.planned) &&
-            <AdaptiveMeals data={data} lang={lang} onRefresh={onRefresh} />}
+            <Suspense fallback={null}><AdaptiveMeals data={data} lang={lang} onRefresh={onRefresh} /></Suspense>}
 
           {data.aiQuota?.isTrial && data.aiQuota.limit !== null && (
             <p className="section-meta" role="status" style={{ margin: '0 0 8px' }}>
@@ -735,25 +736,27 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
             </p>}
 
             {showMealCheck && (
-              <MealCheck
-                key={`meal-check:${data.user.telegramId}:${selectedDate}`}
-                lang={lang}
-                dateKey={selectedDate}
-                targets={target}
-                goal={data.user.goal}
-                initialMode={mealCheckMode}
-                initialShare={initialShare}
-                initialDemoHandoff={initialDemoHandoff}
-                onClose={() => { onCloseMealCheck(); onClearShare?.(); onClearDemoHandoff?.(); }}
-                onRestartToday={(mode) => onOpenTodayMealCheck(mode, true)}
-                onBudgetSaved={onRefresh}
-                onLogged={async (logged) => {
-                  setRecentLog(logged);
-                  onClearShare?.();
-                  onClearDemoHandoff?.();
-                  await onRefresh();
-                }}
-              />
+              <Suspense fallback={<p className="section-meta" role="status">{txt.loading}</p>}>
+                <MealCheck
+                  key={`meal-check:${data.user.telegramId}:${selectedDate}`}
+                  lang={lang}
+                  dateKey={selectedDate}
+                  targets={target}
+                  goal={data.user.goal}
+                  initialMode={mealCheckMode}
+                  initialShare={initialShare}
+                  initialDemoHandoff={initialDemoHandoff}
+                  onClose={() => { onCloseMealCheck(); onClearShare?.(); onClearDemoHandoff?.(); }}
+                  onRestartToday={(mode) => onOpenTodayMealCheck(mode, true)}
+                  onBudgetSaved={onRefresh}
+                  onLogged={async (logged) => {
+                    setRecentLog(logged);
+                    onClearShare?.();
+                    onClearDemoHandoff?.();
+                    await onRefresh();
+                  }}
+                />
+              </Suspense>
             )}
 
             {actionMode === 'write' && (
@@ -811,27 +814,31 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
             )}
 
             {actionMode === 'catalog' && (
-              <CatalogLog
-                lang={lang}
-                busy={submitting || pendingForForm}
-                onSave={(reference) => startQuickSave(reference)}
-                onClose={() => setActionMode('write')}
-              />
+              <Suspense fallback={<p className="section-meta" role="status">{txt.loading}</p>}>
+                <CatalogLog
+                  lang={lang}
+                  busy={submitting || pendingForForm}
+                  onSave={(reference) => startQuickSave(reference)}
+                  onClose={() => setActionMode('write')}
+                />
+              </Suspense>
             )}
 
             {(actionMode === 'photo' || Boolean(resumePhoto)) && (
-              <PhotoLog
-                key={`photo-${data.user.telegramId}`}
-                lang={lang}
-                owner={data.user.telegramId}
-                dateKey={selectedDate}
-                targets={target}
-                goal={data.user.goal}
-                onRefresh={onRefresh}
-                onDraftChange={refreshDrafts}
-                resume={resumePhoto}
-                onResume={() => setResumePhoto(undefined)}
-              />
+              <Suspense fallback={<p className="section-meta" role="status">{txt.loading}</p>}>
+                <PhotoLog
+                  key={`photo-${data.user.telegramId}`}
+                  lang={lang}
+                  owner={data.user.telegramId}
+                  dateKey={selectedDate}
+                  targets={target}
+                  goal={data.user.goal}
+                  onRefresh={onRefresh}
+                  onDraftChange={refreshDrafts}
+                  resume={resumePhoto}
+                  onResume={() => setResumePhoto(undefined)}
+                />
+              </Suspense>
             )}
 
             {quickFeedback && (quickFeedback.kind === 'notice' ? <p role="status" className="quick-log-status">{quickFeedback.message}</p> :
@@ -1203,20 +1210,22 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
         </>
       )}
 
-      {editingFood && <FoodEntryEditor key={editingFood.id} log={editingFood} lang={lang}
-        trigger={editLauncher.current} initialDelete={initialDelete} onClose={() => setEditingFood(null)}
-        onUpdated={(saved) => {
-          setRecentLog((recent) => recent?.id === saved.id ? saved : recent);
-          return onRefresh();
-        }}
-        onRemoved={() => {
-          setRecentLog((recent) => recent?.id === editingFood.id ? null : recent);
-          setBatchReceipt((receipt) => receipt?.logs.some((entry) => entry.id === editingFood.id) ? undefined : receipt);
-          return onRefresh();
-        }} onPinned={() => setPinVersion((version) => version + 1)} />}
-      {editingActivity && <ActivityEntryEditor key={editingActivity.id} activity={editingActivity} lang={lang}
-        trigger={editLauncher.current} initialDelete={initialDelete} onClose={() => setEditingActivity(null)}
-        onUpdated={onRefresh} />}
+      <Suspense fallback={null}>
+        {editingFood && <FoodEntryEditor key={editingFood.id} log={editingFood} lang={lang}
+          trigger={editLauncher.current} initialDelete={initialDelete} onClose={() => setEditingFood(null)}
+          onUpdated={(saved) => {
+            setRecentLog((recent) => recent?.id === saved.id ? saved : recent);
+            return onRefresh();
+          }}
+          onRemoved={() => {
+            setRecentLog((recent) => recent?.id === editingFood.id ? null : recent);
+            setBatchReceipt((receipt) => receipt?.logs.some((entry) => entry.id === editingFood.id) ? undefined : receipt);
+            return onRefresh();
+          }} onPinned={() => setPinVersion((version) => version + 1)} />}
+        {editingActivity && <ActivityEntryEditor key={editingActivity.id} activity={editingActivity} lang={lang}
+          trigger={editLauncher.current} initialDelete={initialDelete} onClose={() => setEditingActivity(null)}
+          onUpdated={onRefresh} />}
+      </Suspense>
     </div>
   );
 }

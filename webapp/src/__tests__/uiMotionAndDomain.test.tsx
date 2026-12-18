@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('firebase/auth', () => ({
+  deleteUser: vi.fn(),
+  onAuthStateChanged: vi.fn(() => () => {}),
+  sendEmailVerification: vi.fn()
+}));
+
+vi.mock('../api/browserAuth', () => ({
+  friendlyAuthError: vi.fn(() => 'Auth error'),
+  webAuth: { currentUser: null }
+}));
+
 import { PublicSite } from '../components/PublicSite';
+import { SettingsPage } from '../components/SettingsPage';
 import {
   CapabilitiesLedger,
   FaqSection,
@@ -90,5 +103,24 @@ describe('Kalre public landing, motion markup & domain isolation', () => {
     expect(openHtml).toContain('ds-sheet-backdrop');
     expect(openHtml).toContain('ds-sheet-panel');
     expect(openHtml).toContain('aria-label="Dismiss"');
+  });
+
+  it('renders SettingsPage KPI shortcuts as semantic buttons instead of div[role=button]', () => {
+    stubBrowserGlobals('/app', 'en');
+    vi.stubGlobal('location', { pathname: '/app', search: '' });
+    const html = renderToStaticMarkup(
+      <SettingsPage
+        data={null}
+        lang="en"
+        theme="kalre"
+        pane="preferences"
+        onSelectPane={() => {}}
+        onToggleTheme={() => {}}
+        onToggleLang={() => {}}
+        onRefresh={async () => {}}
+      />
+    );
+    expect(html).toContain('type="button" class="settings-kpi-tile');
+    expect(html).not.toContain('role="button"');
   });
 });

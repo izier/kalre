@@ -47,8 +47,10 @@ export function registerTextRouter(
       }
     }
 
-    // Replying directly to an existing food/activity estimate card tweaks that entry
-    const replyMsgId = ctx.message.reply_to_message?.message_id;
+    // Replying directly to an existing bot food/activity estimate card tweaks that entry.
+    // Skip expensive 7-day range queries when replying to a non-bot message.
+    const replyTo = ctx.message.reply_to_message;
+    const replyMsgId = replyTo?.from?.is_bot === false ? undefined : replyTo?.message_id;
     if (replyMsgId) {
       const todayKey = getLocalDateKey(new Date(), user.timezone || DEFAULT_TIMEZONE);
       const startKey = shiftDateKey(todayKey, -7);

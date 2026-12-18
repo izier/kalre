@@ -42,11 +42,12 @@ export async function handleConsultationQuestion(
     }
   } catch (err) {
     console.error('[Kalre] answerNutritionQuestion error:', err);
+    const errMsg = err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric');
     await ctx.api.editMessageText(
       ctx.chat!.id,
       waitMsg.message_id,
-      err instanceof AiQuotaExceededError ? err.message : t(user.language, 'errorGeneric')
-    );
+      errMsg
+    ).catch(() => ctx.reply(errMsg));
   }
 }
 

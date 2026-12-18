@@ -5,18 +5,23 @@ interface InstallEvent extends Event {
 
 let promptEvent: InstallEvent | undefined;
 export const getInstallPrompt = () => promptEvent;
-export const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+export const isInstalled = () =>
+  typeof window !== 'undefined' &&
+  typeof navigator !== 'undefined' &&
+  (window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true);
 
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  promptEvent = event as InstallEvent;
-  window.dispatchEvent(new Event('kalre-install-available'));
-});
-window.addEventListener('appinstalled', () => {
-  promptEvent = undefined;
-  window.dispatchEvent(new Event('kalre-install-available'));
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    promptEvent = event as InstallEvent;
+    window.dispatchEvent(new Event('kalre-install-available'));
+  });
+  window.addEventListener('appinstalled', () => {
+    promptEvent = undefined;
+    window.dispatchEvent(new Event('kalre-install-available'));
+  });
+}
 
 export async function promptInstall() {
   const prompt = promptEvent;

@@ -130,9 +130,9 @@ export function registerMealCheckHandlers(bot: Bot, repo: KalreRepository, gemin
         await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, { ...html, reply_markup: keyboard });
       }
     } catch (error) {
-      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        error instanceof EvidenceInputError || error instanceof AiQuotaExceededError
-          ? error.message : (id ? 'Makanan belum bisa dicek. Coba lagi.' : 'Could not check this meal. Try again.'));
+      const errMsg = error instanceof EvidenceInputError || error instanceof AiQuotaExceededError
+        ? error.message : (id ? 'Makanan belum bisa dicek. Coba lagi.' : 'Could not check this meal. Try again.');
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, errMsg).catch(() => ctx.reply(errMsg));
     }
   };
 
