@@ -65,7 +65,7 @@ export async function describeMealCheck(repo: KalreRepository, user: UserProfile
     carbsG: entry.totals.carbsG, fatG: entry.totals.fatG, fiberG: entry.totals.fiberG,
     ...(sugarG !== null ? { sugarG } : {}),
     ...servingFit(entry.items, entry.totals, progress.caloriesRemaining, progress.proteinRemainingG), half,
-    basedOnPartialDiary: diaryDay(dateKey, days).status !== 'complete',
+    basedOnPartialDiary: diaryDay(dateKey, days, logs, user.targets?.calories).status !== 'complete',
     clarification: entry.clarification, aiNote: entry.aiNote,
     loggedCount: logs.length, remainingCalories: progress.caloriesRemaining, remainingProteinG: progress.proteinRemainingG,
     checkIngredients: Boolean(user.dietaryPreferences?.trim()) };

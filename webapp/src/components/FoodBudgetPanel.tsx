@@ -104,7 +104,7 @@ export function FoodBudgetPanel({
       return;
     }
     void saveLimits({
-      ...emptyFoodBudget,
+      ...(activeBudget?.limits ?? emptyFoodBudget),
       meal: parsed.value
     });
   }

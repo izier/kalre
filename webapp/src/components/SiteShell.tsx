@@ -5,10 +5,11 @@ import { siteText } from '../i18n/site';
 import { saveSiteLanguage, siteLanguage } from '../utils/appLanguage';
 import { botUrl, signupUrl } from '../utils/botLink';
 import { useKalreTheme } from '../utils/theme';
+import { onSpaLinkClick } from '../utils/spaNav';
 import { BrandMark, IconCircleButton, LinkButton, SegmentedControl } from './ui';
 
 export function Brand({ href = '/landing' }: { href?: string }) {
-  return <BrandMark href={href} />;
+  return <BrandMark href={href} onClick={onSpaLinkClick(href)} />;
 }
 
 export function useSiteLanguage() {
@@ -20,21 +21,22 @@ export function useSiteLanguage() {
   return [lang, () => setLang(lang === 'id' ? 'en' : 'id')] as const;
 }
 
-export function SiteHeader({ lang, toggleLanguage, compact = false }: { lang: Language; toggleLanguage: () => void; compact?: boolean }) {
+export function SiteHeader({
+  lang,
+  toggleLanguage,
+  compact = false
+}: {
+  lang: Language;
+  toggleLanguage: () => void;
+  compact?: boolean;
+}) {
   const txt = siteText[lang];
   const { theme, toggleTheme } = useKalreTheme();
 
   return (
     <div className="site-header-wrap ds-glass-header-wrap">
       <header className="site-header page-width">
-        <BrandMark href="/landing" />
-        {!compact && (
-          <nav aria-label={txt.navLabel}>
-            <a href="/landing#fitur">{txt.navCapabilities}</a>
-            <a href="/landing#coba">{txt.navTryIt}</a>
-            <a href="/landing#paket">{txt.navBetaAccess}</a>
-          </nav>
-        )}
+        <BrandMark href="/landing" onClick={onSpaLinkClick('/landing')} />
         <div className="site-header-actions">
           <SegmentedControl
             size="sm"
@@ -57,10 +59,22 @@ export function SiteHeader({ lang, toggleLanguage, compact = false }: { lang: La
           </IconCircleButton>
           {!compact && (
             <>
-              <LinkButton variant="ghost" size="sm" href="/app" className="site-nav-signin">
+              <LinkButton
+                variant="ghost"
+                size="sm"
+                href="/app"
+                onClick={onSpaLinkClick('/app')}
+                className="site-nav-signin"
+              >
                 {txt.signIn}
               </LinkButton>
-              <LinkButton variant="primary" size="sm" href={signupUrl} className="site-header-cta">
+              <LinkButton
+                variant="primary"
+                size="sm"
+                href={signupUrl}
+                onClick={onSpaLinkClick(signupUrl)}
+                className="site-header-cta"
+              >
                 {txt.startFree}
               </LinkButton>
             </>
@@ -77,12 +91,12 @@ export function Footer({ lang }: { lang: Language }) {
     <footer className="site-footer">
       <div className="page-width site-footer-inner">
         <div className="site-footer-brand-col">
-          <BrandMark href="/landing" size="sm" />
+          <BrandMark href="/landing" size="sm" onClick={onSpaLinkClick('/landing')} />
           <p className="site-footer-tagline">{txt.footerTagline}</p>
         </div>
         <nav aria-label={txt.footerInfoLabel}>
-          <a href="/terms">{txt.terms}</a>
-          <a href="/privacy">{txt.privacy}</a>
+          <a href="/terms" onClick={onSpaLinkClick('/terms')}>{txt.terms}</a>
+          <a href="/privacy" onClick={onSpaLinkClick('/privacy')}>{txt.privacy}</a>
           <a href={botUrl}>
             {txt.telegramLink} <ArrowUpRight size={14} aria-hidden="true" />
           </a>

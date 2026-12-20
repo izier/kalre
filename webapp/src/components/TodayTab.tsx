@@ -18,6 +18,7 @@ import {
   Utensils,
   X
 } from 'lucide-react';
+import { BottomSheetModal, GroupedSection, ListRow } from './ui';
 import {
   api,
   ApiError,
@@ -95,7 +96,6 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
   const coach = coachingText[lang];
   const labels = dashboardText[lang];
   const ringId = useId();
-  const infoTitleId = useId();
   const number = (value: number) => formatNumber(value, lang);
   const kcalUnit = id ? 'kkal' : 'kcal';
 
@@ -123,7 +123,7 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
   const insightAlert = useRef<HTMLParagraphElement>(null);
   const suggestionAlert = useRef<HTMLParagraphElement>(null);
   const quickInput = useRef<HTMLInputElement>(null);
-  const infoDialog = useRef<HTMLDialogElement>(null);
+  const activeDayRef = useRef<HTMLButtonElement>(null);
   const quickSaveInFlight = useRef(false);
 
   const [mealIdea, setMealIdea] = useState<{ key: string; result: MealSuggestionResult } | null>(null);
@@ -170,10 +170,8 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
   }, [resumePhoto]);
 
   useEffect(() => {
-    const dialog = infoDialog.current;
-    if (infoOpen) dialog?.showModal();
-    else dialog?.close();
-  }, [infoOpen]);
+    activeDayRef.current?.scrollIntoView({ inline: 'end', block: 'nearest' });
+  }, [selectedDate]);
 
   useEffect(() => {
     if (quickFeedback && quickFeedback.kind !== 'notice') {
@@ -624,6 +622,7 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
             return (
               <button
                 key={dk}
+                ref={dk === selectedDate ? activeDayRef : undefined}
                 disabled={isFuture}
                 className={`date-chip ${dk === selectedDate ? 'active' : ''} ${dk === data.todayKey ? 'today-ring' : ''}`}
                 aria-current={dk === data.todayKey ? 'date' : undefined}
@@ -1187,26 +1186,33 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
             </button>
           </div>
 
-          <dialog ref={infoDialog} className="modal-sheet entry-editor info-drawer-dialog" aria-labelledby={infoTitleId}
-            onCancel={() => setInfoOpen(false)}>
-            <div className="card-title">
-              <h2 id={infoTitleId}>{id ? 'Tentang estimasi nutrisi' : 'About nutrition estimates'}</h2>
-              <button type="button" className="btn btn-ghost" aria-label={txt.closeDialog} onClick={() => setInfoOpen(false)}>
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="info-drawer-body">
-              <p>{id
-                ? 'Data pangan acuan berasal dari TKPI 2017, USDA FoodData Central, katalog Kalre, dan label nilai gizi BPOM/kemasan.'
-                : 'Reference nutrition data comes from TKPI 2017, USDA FoodData Central, the Kalre catalog, and BPOM/package nutrition labels.'}</p>
-              <p>{id
-                ? 'Target kalori memakai rumus EER-2023 (atau standar 2.000 kkal jika pengaturan cepat dilewati) dan kalori olahraga mengacu pada Compendium of Physical Activities.'
-                : 'Daily calorie targets use EER-2023 (or 2,000 kcal starter defaults when skipped) and workout burn follows the Compendium of Physical Activities.'}</p>
-              <p className="muted">{id
-                ? 'Semua angka bersifat edukatif; resep dan ukuran porsi tiap penjual bisa berbeda.'
-                : 'All estimates are educational; vendor recipes and actual serving sizes vary.'}</p>
-            </div>
-          </dialog>
+          <BottomSheetModal
+            open={infoOpen}
+            onClose={() => setInfoOpen(false)}
+            title={id ? 'Tentang estimasi nutrisi' : 'About nutrition estimates'}
+            closeLabel={txt.closeDialog}
+          >
+            <GroupedSection>
+              <ListRow
+                title={id ? 'Sumber data pangan' : 'Reference nutrition data'}
+                subtitle={id
+                  ? 'TKPI 2017, USDA FoodData Central, katalog Kalre, dan label nilai gizi BPOM/kemasan.'
+                  : 'TKPI 2017, USDA FoodData Central, the Kalre catalog, and BPOM/package nutrition labels.'}
+              />
+              <ListRow
+                title={id ? 'Target & aktivitas' : 'Targets & workout burn'}
+                subtitle={id
+                  ? 'Target harian memakai rumus EER-2023 (atau standar 2.000 kkal) dan olahraga mengacu pada Compendium of Physical Activities.'
+                  : 'Daily targets use EER-2023 (or 2,000 kcal starter defaults) and workouts follow the Compendium of Physical Activities.'}
+              />
+              <ListRow
+                title={id ? 'Catatan akurasi' : 'Accuracy note'}
+                subtitle={id
+                  ? 'Semua angka bersifat edukatif; resep dan ukuran porsi tiap penjual bisa berbeda.'
+                  : 'All estimates are educational; vendor recipes and actual serving sizes vary.'}
+              />
+            </GroupedSection>
+          </BottomSheetModal>
         </>
       )}
 

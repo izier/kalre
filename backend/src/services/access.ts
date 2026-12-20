@@ -67,6 +67,10 @@ export function normalizeUsername(raw: string): string {
   return raw.replace(/^@/, '').trim().toLowerCase();
 }
 
+export function isDirectAccountId(raw: string): boolean {
+  return /^\d+$/.test(raw) || /^web_[A-Za-z0-9_-]+$/.test(raw);
+}
+
 export function parseAdminIds(raw: string | undefined): string[] {
   if (!raw) return [];
   return raw
@@ -240,11 +244,12 @@ export async function revokeUserAccess(params: {
   identifier: string;
 }): Promise<AllowedUserRecord | null> {
   const raw = params.identifier.trim();
-  const isNumeric = /^\d+$/.test(raw);
+  const normalizedAccountId = raw.startsWith('id_') ? raw.slice(3) : raw;
+  const isAccountId = isDirectAccountId(normalizedAccountId);
   const nowIso = new Date().toISOString();
 
-  let existing = isNumeric
-    ? await params.repo.getAllowedUserByTelegramId(raw)
+  let existing = isAccountId
+    ? await params.repo.getAllowedUserByTelegramId(normalizedAccountId)
     : await params.repo.getAllowedUserByUsername(raw);
 
   if (!existing) {
@@ -260,8 +265,8 @@ export async function revokeUserAccess(params: {
     return params.repo.upsertAllowedUser(revoked);
   }
 
-  const cleanUsername = isNumeric ? undefined : normalizeUsername(raw);
-  const id = isNumeric ? `id_${raw}` : `u_${cleanUsername}`;
+  const cleanUsername = isAccountId ? undefined : normalizeUsername(raw);
+  const id = isAccountId ? `id_${normalizedAccountId}` : `u_${cleanUsername}`;
   const revoked: AllowedUserRecord = {
     id,
     status: 'revoked',
@@ -270,7 +275,7 @@ export async function revokeUserAccess(params: {
     createdAt: nowIso,
     updatedAt: nowIso
   };
-  if (isNumeric) revoked.telegramId = raw;
+  if (isAccountId) revoked.telegramId = normalizedAccountId;
   if (cleanUsername !== undefined) revoked.username = cleanUsername;
 
   return params.repo.upsertAllowedUser(revoked);

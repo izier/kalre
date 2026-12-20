@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { api, type TelegramLoginChallenge } from '../api/client';
 import type { Language } from '../i18n/translations';
+import { Button, LinkButton, SurfaceCard } from './ui';
 
 const savedChallengeKey = 'kalre_telegram_login';
 
@@ -79,24 +80,49 @@ export function TelegramLogin({ lang, onDone, onBack }: { lang: Language; onDone
     offline: id ? 'Kode QR belum tersedia. Coba lagi.' : 'The QR code is unavailable. Try again.'
   };
 
-  return <section className="account-card telegram-login-card" aria-labelledby="telegram-login-title">
-    <button type="button" className="back-link" onClick={onBack}><ArrowLeft size={16} />{id ? 'Pilihan masuk' : 'Sign-in options'}</button>
-    <h1 id="telegram-login-title">{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}</h1>
-    <p>{id ? 'Pindai dengan kamera ponsel, cocokkan kode, lalu setujui di bot Kalre.' : 'Scan with your phone camera, match the code, then approve in the Kalre bot.'}</p>
-    {issue ? <div className="telegram-login-state">
-      <p role="status">{messages[issue]}</p>
-      <button className="site-button site-button-dark" onClick={newCode}><RefreshCw size={16} />{id ? 'Buat kode baru' : 'Get a new code'}</button>
-    </div> : challenge ? <>
-      <div className="telegram-qr">
-        <QRCodeSVG value={challenge.telegramUrl} size={192} marginSize={4} level="M" fgColor="#181612"
-          role="img" title={id ? 'Kode QR untuk masuk ke Kalre melalui Telegram' : 'QR code to sign in to Kalre with Telegram'} />
+  return (
+    <SurfaceCard variant="stage" className="ds-auth-card telegram-login-card" aria-labelledby="telegram-login-title">
+      <div className="ds-auth-header">
+        <button type="button" className="ds-back-pill" onClick={onBack}>
+          <ArrowLeft size={15} aria-hidden="true" />{id ? 'Pilihan masuk' : 'Sign-in options'}
+        </button>
+        <h1 id="telegram-login-title">{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}</h1>
+        <p>{id ? 'Pindai dengan kamera ponsel, cocokkan kode, lalu setujui di bot Kalre.' : 'Scan with your phone camera, match the code, then approve in the Kalre bot.'}</p>
       </div>
-      <p className="telegram-match-code">{id ? 'Kode pencocokan' : 'Matching code'} <strong>{challenge.code}</strong></p>
-      <a className="site-button site-button-dark telegram-open" href={challenge.telegramUrl} target="_blank" rel="noreferrer"><Send size={17} />{id ? 'Buka Telegram di perangkat ini' : 'Open Telegram on this device'} <ArrowUpRight size={16} /></a>
-      <div className="telegram-login-state">
-        <p role="status"><span className="telegram-wait-dot" />{id ? 'Menunggu persetujuan di Telegram…' : 'Waiting for approval in Telegram…'}</p>
-        <button type="button" className="telegram-refresh" onClick={newCode}>{id ? 'Ganti kode' : 'Refresh code'}</button>
-      </div>
-    </> : <div className="telegram-qr telegram-qr-loading" role="status"><ScanLine size={30} />{id ? 'Membuat kode QR…' : 'Generating QR code…'}</div>}
-  </section>;
+      {issue ? (
+        <div className="telegram-login-state">
+          <p role="status">{messages[issue]}</p>
+          <Button variant="primary" fullWidth onClick={newCode}>
+            <RefreshCw size={16} aria-hidden="true" />{id ? 'Buat kode baru' : 'Get a new code'}
+          </Button>
+        </div>
+      ) : challenge ? (
+        <>
+          <div className="telegram-qr">
+            <QRCodeSVG
+              value={challenge.telegramUrl}
+              size={192}
+              marginSize={4}
+              level="M"
+              fgColor="currentColor"
+              role="img"
+              title={id ? 'Kode QR untuk masuk ke Kalre melalui Telegram' : 'QR code to sign in to Kalre with Telegram'}
+            />
+          </div>
+          <p className="telegram-match-code">{id ? 'Kode pencocokan' : 'Matching code'} <strong>{challenge.code}</strong></p>
+          <LinkButton variant="primary" fullWidth href={challenge.telegramUrl} target="_blank" rel="noreferrer">
+            <Send size={17} aria-hidden="true" />{id ? 'Buka Telegram di perangkat ini' : 'Open Telegram on this device'} <ArrowUpRight size={16} aria-hidden="true" />
+          </LinkButton>
+          <div className="telegram-login-state">
+            <p role="status"><span className="telegram-wait-dot" />{id ? 'Menunggu persetujuan di Telegram…' : 'Waiting for approval in Telegram…'}</p>
+            <Button variant="ghost" size="sm" onClick={newCode}>{id ? 'Ganti kode' : 'Refresh code'}</Button>
+          </div>
+        </>
+      ) : (
+        <div className="telegram-qr telegram-qr-loading" role="status">
+          <ScanLine size={30} aria-hidden="true" />{id ? 'Membuat kode QR…' : 'Generating QR code…'}
+        </div>
+      )}
+    </SurfaceCard>
+  );
 }

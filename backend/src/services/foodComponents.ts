@@ -17,15 +17,18 @@ export function pricePerServing(totalIdr: number | null, servings: number): numb
   return totalIdr === null ? null : Math.round(totalIdr / servings);
 }
 
-function parseGrams(portion: string): number | undefined {
-  const weight = /^(\d+(?:[.,]\d+)?)\s*(?:g|gr|grm|grams?|ml)$/i.exec(portion.trim());
-  return weight ? Number(weight[1].replace(',', '.')) : undefined;
+export function parseMeasuredPortion(portion: string): { amount: number; unit: 'g' | 'ml' } | undefined {
+  const match = /^(\d+(?:[.,]\d+)?)\s*(g|gr|grm|grams?|ml)$/i.exec(portion.trim());
+  if (!match) return undefined;
+  const amount = Number(match[1].replace(',', '.'));
+  if (!Number.isFinite(amount)) return undefined;
+  return { amount, unit: match[2].toLowerCase() === 'ml' ? 'ml' : 'g' };
 }
 
 export function portionGrams(item: FoodItem): number | undefined {
   if (item.portionUnverified) return undefined;
-  const grams = parseGrams(item.portionBasis?.portion ?? item.portion);
-  return grams === undefined ? undefined : grams * (item.portionFactor ?? 1);
+  const measured = parseMeasuredPortion(item.portionBasis?.portion ?? item.portion);
+  return measured === undefined ? undefined : measured.amount * (item.portionFactor ?? 1);
 }
 
 function roundedPortionNumber(amount: number): number {
@@ -57,9 +60,9 @@ export function scaleComponent(item: FoodItem, factor: number): FoodItem {
   const multiplied = (item.portionFactor ?? 1) * factor;
   // Older component edits stored the factor to ten significant digits.
   const portionFactor = Math.abs(multiplied - 1) < 1e-9 ? 1 : Number(multiplied.toPrecision(15));
-  const grams = parseGrams(basis.portion);
-  const portion = item.portionUnverified || portionFactor === 1 ? basis.portion : grams !== undefined
-    ? `${roundedPortionNumber(grams * portionFactor)} g`
+  const measured = parseMeasuredPortion(basis.portion);
+  const portion = item.portionUnverified || portionFactor === 1 ? basis.portion : measured !== undefined
+    ? `${roundedPortionNumber(measured.amount * portionFactor)} ${measured.unit}`
     : `${roundedPortionNumber(portionFactor)} × ${basis.portion}`;
   const scale = (amount: number) => Number((amount * portionFactor).toPrecision(14));
   return {

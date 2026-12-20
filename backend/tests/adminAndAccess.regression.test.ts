@@ -586,4 +586,112 @@ describe('Milestone M1 regression suite: security, linked admin & cleanup', () =
     expect(await repo.getAiQuota(targetWebId2)).toBeNull();
     await request(app).get('/api/account').set('Cookie', browserCookie2).expect(401);
   });
+
+  it('grants and revokes access for web_* accounts via admin API endpoints', async () => {
+    const adminTgId = '777001';
+    const { repo, app } = makeHarness({ adminIds: [adminTgId], defaultAccessMode: 'invite_only' });
+    await seedLinkedAccount(repo, {
+      canonicalId: 'web_YWRtLXVpZC0x',
+      firebaseUid: 'adm-uid-1',
+      email: 'admin@gmail.com',
+      telegramId: adminTgId,
+      username: 'adm',
+      firstName: 'Admin'
+    });
+    const targetWebId = 'web_bWVtLXVpZC0x';
+
+    const granted = await request(app)
+      .post('/api/admin/users')
+      .set('Authorization', 'Bearer admin-web')
+      .send({ identifier: targetWebId, days: 30, note: 'beta web grant' })
+      .expect(201);
+    expect(granted.body.id).toBe(`id_${targetWebId}`);
+    expect(granted.body.telegramId).toBe(targetWebId);
+    expect(granted.body.status).toBe('active');
+    expect((await checkUserAccess({
+      repo,
+      telegramId: targetWebId,
+      adminIds: [adminTgId],
+      defaultAccessMode: 'invite_only'
+    })).allowed).toBe(true);
+
+    const revoked = await request(app)
+      .delete(`/api/admin/users/${targetWebId}`)
+      .set('Authorization', 'Bearer admin-web')
+      .expect(200);
+    expect(revoked.body.id).toBe(`id_${targetWebId}`);
+    expect(revoked.body.status).toBe('revoked');
+    expect((await checkUserAccess({
+      repo,
+      telegramId: targetWebId,
+      adminIds: [adminTgId],
+      defaultAccessMode: 'invite_only'
+    })).allowed).toBe(false);
+  });
+
+  it('allows Firebase Hosting and Capacitor origins on Telegram browser login while rejecting unknown origins', async () => {
+    const { app } = makeHarness({ nodeEnv: 'production' });
+    await request(app)
+      .post('/api/telegram-login/challenge')
+      .set('Origin', 'https://kalre.firebaseapp.com')
+      .expect(201);
+    await request(app)
+      .post('/api/telegram-login/challenge')
+      .set('Origin', 'capacitor://localhost')
+      .expect(201);
+    await request(app)
+      .post('/api/telegram-login/challenge')
+      .set('Origin', 'https://evil.example')
+      .expect(403);
+  });
+
+  it('blocks unverified Firebase emails from Gemini AI endpoints without consuming quota', async () => {
+    const repo = new MemoryRepository();
+    const gemini = new GeminiService({});
+    const consultSpy = vi.spyOn(gemini, 'answerNutritionQuestion').mockResolvedValue('Answer');
+    const photoSpy = vi.spyOn(gemini, 'readLogPhoto');
+    const app = createApiApp({
+      repo,
+      gemini,
+      botToken: BOT_TOKEN,
+      defaultAccessMode: 'invite_only',
+      nodeEnv: 'production',
+      verifyWebToken: async (token) => ({
+        uid: token === 'verified' ? 'v-uid' : 'u-uid',
+        email: `${token}@example.com`,
+        email_verified: token === 'verified',
+        sign_in_provider: 'password'
+      })
+    });
+
+    const unverified = { Authorization: 'Bearer unverified' };
+    await request(app).post('/api/profile/onboard').set(unverified).send(baseProfile).expect(201);
+    const consultBlocked = await request(app).post('/api/consult').set(unverified).send({ question: 'Halo?' }).expect(403);
+    expect(consultBlocked.body.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+
+    const imageBase64 = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(20)]).toString('base64');
+    const photoBlocked = await request(app).post('/api/logs/photo').set(unverified).send({ imageBase64 }).expect(403);
+    expect(photoBlocked.body.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+    expect(consultSpy).not.toHaveBeenCalled();
+    expect(photoSpy).not.toHaveBeenCalled();
+
+    const verified = { Authorization: 'Bearer verified' };
+    await request(app).post('/api/profile/onboard').set(verified).send(baseProfile).expect(201);
+    await request(app).post('/api/consult').set(verified).send({ question: 'Halo?' }).expect(200);
+    expect(consultSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores client-spoofed ?country= in production PPP plans endpoint and honors cf-ipcountry', async () => {
+    const { app } = makeHarness({ nodeEnv: 'production' });
+    const spoofed = await request(app)
+      .get('/api/billing/plans?country=ID')
+      .set('cf-ipcountry', 'US')
+      .expect(200);
+    expect(spoofed.body.tier).not.toBe('id');
+    const indonesia = await request(app)
+      .get('/api/billing/plans?country=US')
+      .set('cf-ipcountry', 'ID')
+      .expect(200);
+    expect(indonesia.body.tier).toBe('id');
+  });
 });

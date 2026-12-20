@@ -102,7 +102,7 @@ a { color: inherit; }
 .telegram-login-option p::before, .telegram-login-option p::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .telegram-login-card h1 { font-size: clamp(29px, 5.7vw, 43px); }
 .telegram-login-card .back-link { color: var(--auth-accent-text); }
-.telegram-qr { display: grid; place-items: center; width: min(100%, 212px); aspect-ratio: 1; margin-inline: auto; border: 1px solid var(--border); border-radius: 15px; background: var(--surface-qr); }
+.telegram-qr { display: grid; place-items: center; width: min(100%, 212px); aspect-ratio: 1; margin-inline: auto; border: 1px solid var(--border); border-radius: 15px; background: var(--surface-qr); color: var(--on-brand); }
 .telegram-qr svg { max-width: 100%; height: auto; }
 .telegram-qr-loading { align-content: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .telegram-match-code { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px 9px; font-size: 13px; }
@@ -118,8 +118,12 @@ a { color: inherit; }
 .app-header .brand span { font-size: 28px; font-weight: 850; letter-spacing: -.065em; }
 .app-header .pill-btn { min-width: 44px; min-height: 44px; }
 .btn, .pill-btn { text-decoration: none; }
-.app-shell .btn-primary { background: var(--brand-orange); color: var(--on-brand); }
-.app-shell .btn-primary:not(:disabled):hover { background: var(--brand-orange-hover); }
+.ds-shell .btn-primary,
+.app-shell .btn-primary,
+dialog .btn-primary { background: var(--brand-orange); color: var(--on-brand); }
+.ds-shell .btn-primary:not(:disabled):hover,
+.app-shell .btn-primary:not(:disabled):hover,
+dialog .btn-primary:not(:disabled):hover { background: var(--brand-orange-hover); }
 .energy-top h2, .energy-top p, .energy-stats dt { color: var(--on-hero-muted); }
 .energy-ring-track { stroke: var(--ring-track); }
 .bottom-nav { border-radius: 999px; box-shadow: 0 8px 28px rgba(9, 9, 11, 0.12); }
@@ -147,7 +151,7 @@ a { color: inherit; }
 .plan-day[open] summary svg { transform: rotate(180deg); }
 .plan-day-tools { display: flex; justify-content: flex-end; margin: 10px 0 4px; }
 .plan-scope { flex-basis: 100%; }
-.plan-confirm { position: fixed; inset: 0; margin: auto; width: min(420px, calc(100% - 32px)); height: fit-content; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.plan-confirm { position: fixed; inset: 0; margin: auto; width: min(420px, calc(100% - 32px)); height: fit-content; max-height: min(90dvh, 760px); overflow-y: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .plan-confirm::backdrop { background: rgba(9, 9, 11, 0.55); }
 .plan-confirm h2 { font-size: 22px; }
 .plan-confirm p { margin: 8px 0 15px; }

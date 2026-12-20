@@ -62,6 +62,9 @@ export function AdaptiveAppShell({
 }) {
   return (
     <div className={`ds-shell ${shellClassName}`.trim()}>
+      <a className="ds-skip-link" href="#kalre-main-content">
+        {lang === 'id' ? 'Lewati ke konten utama' : 'Skip to main content'}
+      </a>
       <aside className="ds-shell-sidebar" aria-label={labels.navigation}>
         <div className="ds-sidebar-brand">
           <BrandMark />
@@ -94,6 +97,7 @@ export function AdaptiveAppShell({
         <div className="ds-sidebar-utils">
           <button
             type="button"
+            aria-current={isSettingsActive ? 'page' : undefined}
             aria-label={labels.settings}
             title={labels.settings}
             className={`ds-sidebar-btn${isSettingsActive ? ' is-active' : ''}`}
@@ -105,6 +109,7 @@ export function AdaptiveAppShell({
           {showAdmin && (
             <button
               type="button"
+              aria-current={isAdminActive ? 'page' : undefined}
               aria-label={labels.admin}
               title={labels.admin}
               className={`ds-sidebar-btn${isAdminActive ? ' is-active' : ''}`}

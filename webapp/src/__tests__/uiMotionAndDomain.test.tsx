@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -14,13 +16,8 @@ vi.mock('../api/browserAuth', () => ({
 
 import { PublicSite } from '../components/PublicSite';
 import { SettingsPage } from '../components/SettingsPage';
-import {
-  CapabilitiesLedger,
-  FaqSection,
-  LandingHero,
-  MealComparatorSection,
-  MethodsAndBetaSection
-} from '../components/LandingShowcase';
+import { InteractiveLandingDemo } from '../components/LandingShowcase';
+import { BrandBackdropSlot } from '../components/ui/BrandMark';
 import { BottomSheetModal } from '../components/ui/BottomSheetModal';
 import type { Language } from '../i18n/translations';
 
@@ -40,7 +37,7 @@ function stubBrowserGlobals(pathname: string, lang: Language) {
     },
     addEventListener: () => {},
     removeEventListener: () => {},
-    history: { replaceState: () => {} },
+    history: { replaceState: () => {}, pushState: () => {} },
     navigator: { language: lang === 'id' ? 'id-ID' : 'en-US' }
   });
   vi.stubGlobal('localStorage', {
@@ -54,22 +51,27 @@ function stubBrowserGlobals(pathname: string, lang: Language) {
   });
 }
 
-describe('Kalre public landing, motion markup & domain isolation', () => {
-  it.each<Language>(['en', 'id'])('renders landing showcase sections in %s with fluid containers and zero Slera references', (lang) => {
+describe('Kalre Liquid Native v3.0 landing, clean backdrop & domain isolation', () => {
+  it.each<Language>(['en', 'id'])('renders 4-mode interactive landing in %s with clean backdrop and zero Slera references', (lang) => {
     const html = renderToStaticMarkup(
-      <>
-        <LandingHero lang={lang} signupUrl="/auth" telegramLink="https://t.me/kalre_bot" />
-        <CapabilitiesLedger lang={lang} />
-        <MealComparatorSection lang={lang} signupUrl="/auth" />
-        <MethodsAndBetaSection lang={lang} signupUrl="/auth" telegramLink="https://t.me/kalre_bot" />
-        <FaqSection lang={lang} />
-      </>
+      <InteractiveLandingDemo lang={lang} signupUrl="/app?mode=signup" telegramLink="https://t.me/kalre_bot" />
     );
 
     expect(html.toLowerCase()).not.toContain('slera');
-    expect(html).toContain('lk-specimen-body');
-    expect(html).toContain('lk-faq-panel');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('kalre-lattice-pattern');
+    expect(html).toContain('ds-backdrop-slot');
+    expect(html).toContain('ds-segmented-thumb');
+    expect(html).toContain('lk3-obsidian-hero');
+    expect(html).toContain('lk3-mobile-dock');
+  });
+
+  it('renders BrandBackdropSlot without retired synthetic SVG logo pattern', () => {
+    const html = renderToStaticMarkup(
+      <BrandBackdropSlot><span>auth</span></BrandBackdropSlot>
+    );
+    expect(html).toContain('ds-backdrop-slot');
+    expect(html).not.toContain('kalre-lattice-pattern');
+    expect(html).not.toContain('<pattern');
   });
 
   it.each([
@@ -100,8 +102,7 @@ describe('Kalre public landing, motion markup & domain isolation', () => {
     expect(openHtml).toContain('role="dialog"');
     expect(openHtml).toContain('aria-modal="true"');
     expect(openHtml).toContain('aria-label="Quick log"');
-    expect(openHtml).toContain('ds-sheet-backdrop');
-    expect(openHtml).toContain('ds-sheet-panel');
+    expect(openHtml).toContain('ds-sheet-drag-zone');
     expect(openHtml).toContain('aria-label="Dismiss"');
   });
 
@@ -122,5 +123,29 @@ describe('Kalre public landing, motion markup & domain isolation', () => {
     );
     expect(html).toContain('type="button" class="settings-kpi-tile');
     expect(html).not.toContain('role="button"');
+  });
+
+  it('keeps primary CTAs visible in dark mode and native dialogs scrollable', () => {
+    const cssDir = resolve(process.cwd(), 'src/styles');
+    const kalreCss = readFileSync(resolve(cssDir, 'kalre.css'), 'utf8');
+    expect(kalreCss).toMatch(/\.ds-shell \.btn-primary[\s\S]*?background:\s*var\(--brand-orange\)/);
+    expect(kalreCss).toMatch(/dialog \.btn-primary[\s\S]*?background:\s*var\(--brand-orange\)/);
+    expect(kalreCss).toMatch(/\.plan-confirm\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:\s*auto/);
+    expect(kalreCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('enforces WCAG AA contrast tokens, skip link, 375px shell rules, and 44px touch targets', () => {
+    const cssDir = resolve(process.cwd(), 'src/styles');
+    const tokensCss = readFileSync(resolve(cssDir, 'tokens.css'), 'utf8');
+    const primitivesCss = readFileSync(resolve(cssDir, 'primitives.css'), 'utf8');
+    const appCss = readFileSync(resolve(cssDir, 'app.css'), 'utf8');
+
+    expect(tokensCss).toContain('--text-tertiary: #5e5e66;');
+    expect(tokensCss).toContain('--primary: #a84300;');
+    expect(tokensCss).toContain('--text-tertiary: #9898a0;');
+    expect(primitivesCss).toContain('.ds-skip-link');
+    expect(primitivesCss).toMatch(/@media\s*\(pointer:\s*coarse\)[\s\S]*?min-height:\s*44px/);
+    expect(primitivesCss).toMatch(/@media\s*\(max-width:\s*375px\)[\s\S]*?\.ds-shell-topbar/);
+    expect(appCss).toMatch(/\.date-picker-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
   });
 });

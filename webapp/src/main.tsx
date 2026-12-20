@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { api, getTelegramInitData } from './api/client';
 import { applyThemeAttribute, readSavedTheme } from './utils/theme';
+import { SPA_NAV_EVENT } from './utils/spaNav';
 import '@fontsource-variable/plus-jakarta-sans';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -34,12 +35,31 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in 
   }, { once: true });
 }
 
+function classifyClientRoute(pathname: string): 'resolve' | 'app' | 'public' {
+  if (pathname === '/app') return 'app';
+  if (pathname === '/') return 'resolve';
+  return 'public';
+}
+
 function RootRouter() {
-  const [route, setRoute] = useState<'resolve' | 'app' | 'public'>(() => {
-    if (location.pathname === '/app') return 'app';
-    if (location.pathname === '/') return 'resolve';
-    return 'public';
-  });
+  const [pathname, setPathname] = useState(() => location.pathname);
+  const [route, setRoute] = useState<'resolve' | 'app' | 'public'>(() =>
+    classifyClientRoute(location.pathname)
+  );
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const nextPath = location.pathname;
+      setPathname(nextPath);
+      setRoute(classifyClientRoute(nextPath));
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener(SPA_NAV_EVENT, syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener(SPA_NAV_EVENT, syncRoute);
+    };
+  }, []);
 
   useEffect(() => {
     if (route !== 'resolve') return;
@@ -53,11 +73,11 @@ function RootRouter() {
         if (webAuth.currentUser) {
           if (!active) return;
           window.history.replaceState(null, '', `/app${location.search}${location.hash}`);
+          setPathname('/app');
           setRoute('app');
           return;
         }
 
-        // Check Telegram browser session (fast timeout so logged-out visitors never hang)
         let tgSignedIn = false;
         try {
           const tgCheck = await Promise.race([
@@ -72,10 +92,12 @@ function RootRouter() {
         if (!active) return;
         const nextPath = tgSignedIn ? '/app' : '/landing';
         window.history.replaceState(null, '', `${nextPath}${location.search}${location.hash}`);
+        setPathname(nextPath);
         setRoute(tgSignedIn ? 'app' : 'public');
       } catch {
         if (!active) return;
         window.history.replaceState(null, '', `/landing${location.search}${location.hash}`);
+        setPathname('/landing');
         setRoute('public');
       }
     };
@@ -87,10 +109,11 @@ function RootRouter() {
   if (route === 'resolve') {
     return loading();
   }
-  if (route === 'app') {
-    return <WebAccount />;
-  }
-  return <PublicSite />;
+  return (
+    <div key={pathname} className="ds-route-view">
+      {route === 'app' ? <WebAccount /> : <PublicSite />}
+    </div>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

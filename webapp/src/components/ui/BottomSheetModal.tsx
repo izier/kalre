@@ -1,8 +1,10 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconCircleButton } from './Button';
 
 const SHEET_CLOSE_MS = 240;
+const DISMISS_THRESHOLD_PX = 88;
 const FOCUSABLE_SELECTOR =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -27,11 +29,14 @@ export function BottomSheetModal({
 }) {
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(open);
+  const [dragOffset, setDragOffset] = useState(0);
+  const dragStartY = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) {
+      setDragOffset(0);
       setRendered(true);
       if (prefersReducedMotion()) {
         setVisible(true);
@@ -48,6 +53,7 @@ export function BottomSheetModal({
     }
 
     setVisible(false);
+    setDragOffset(0);
     if (!rendered) return;
     if (prefersReducedMotion()) {
       setRendered(false);
@@ -64,13 +70,7 @@ export function BottomSheetModal({
     document.body.style.overflow = 'hidden';
 
     const panel = panelRef.current;
-    const focusables = panel
-      ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-          (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
-        )
-      : [];
-    const focusTarget = focusables[0] ?? panel;
-    const focusRaf = requestAnimationFrame(() => focusTarget?.focus());
+    const focusRaf = requestAnimationFrame(() => panel?.focus({ preventScroll: true }));
 
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -112,9 +112,33 @@ export function BottomSheetModal({
     };
   }, [open, rendered, onClose]);
 
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement | null)?.closest('button, a, input, select, textarea')) return;
+    dragStartY.current = e.clientY;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragStartY.current === null) return;
+    const delta = Math.max(0, e.clientY - dragStartY.current);
+    setDragOffset(delta);
+  };
+
+  const handlePointerUp = () => {
+    if (dragStartY.current === null) return;
+    const shouldClose = dragOffset >= DISMISS_THRESHOLD_PX;
+    dragStartY.current = null;
+    if (shouldClose) {
+      setDragOffset(0);
+      onClose();
+    } else {
+      setDragOffset(0);
+    }
+  };
+
   if (!rendered) return null;
 
-  return (
+  const modal = (
     <div
       className={`ds-sheet-backdrop${visible ? ' is-open' : ''}`}
       role="dialog"
@@ -126,17 +150,28 @@ export function BottomSheetModal({
         ref={panelRef}
         className="ds-sheet-panel"
         tabIndex={-1}
+        style={dragOffset > 0 ? { transform: `translateY(${dragOffset}px)`, transition: 'none' } : undefined}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="ds-sheet-handle" aria-hidden="true" />
-        <div className="ds-sheet-head">
-          <h2 className="ds-sheet-title">{title}</h2>
-          <IconCircleButton onClick={onClose} aria-label={closeLabel}>
-            <X size={18} aria-hidden="true" />
-          </IconCircleButton>
+        <div
+          className="ds-sheet-drag-zone"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+        >
+          <div className="ds-sheet-handle" aria-hidden="true" />
+          <div className="ds-sheet-head">
+            <h2 className="ds-sheet-title">{title}</h2>
+            <IconCircleButton onClick={onClose} aria-label={closeLabel}>
+              <X size={18} aria-hidden="true" />
+            </IconCircleButton>
+          </div>
         </div>
         {children}
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

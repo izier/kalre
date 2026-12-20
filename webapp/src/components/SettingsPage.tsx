@@ -116,7 +116,7 @@ export function SettingsPage({
       key: 'account',
       group: 'account',
       title: id ? 'Akun & Metode Masuk' : 'Account & Sign-in',
-      subtitle: id ? 'Telegram, Google, Apple & hapus akun' : 'Telegram, Google, Apple & delete account',
+      subtitle: id ? 'Telegram, Google, Email & hapus akun' : 'Telegram, Google, Email & delete account',
       Icon: Link2,
       visible: true
     },

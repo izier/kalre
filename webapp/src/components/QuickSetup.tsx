@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Goal, type WebProfileInput } from '../api/client';
 import type { Language } from '../i18n/translations';
+import { Button, StatusBanner, SurfaceCard } from './ui';
 
 type QuickSetupPayload =
   | {
@@ -114,31 +115,33 @@ export function QuickSetup({
   };
 
   return (
-    <section className="account-card account-card-wide" aria-labelledby="quick-setup-title">
-      <h1 id="quick-setup-title">{id ? 'Mulai dalam 3 langkah.' : 'Quick setup in 3 taps.'}</h1>
-      <p>
-        {id
-          ? 'Isi tujuan, berat, dan tinggi untuk target awalmu, atau langsung masuk dengan standar 2.000 kkal.'
-          : 'Pick your goal, weight, and height for your starting target, or jump straight in with 2,000 kcal.'}
-      </p>
+    <SurfaceCard variant="stage" className="ds-auth-card ds-auth-card-wide" aria-labelledby="quick-setup-title">
+      <div className="ds-auth-header">
+        <h1 id="quick-setup-title">{id ? 'Mulai dalam 3 langkah.' : 'Quick setup in 3 taps.'}</h1>
+        <p>
+          {id
+            ? 'Isi tujuan, berat, dan tinggi untuk target awalmu, atau langsung masuk dengan standar 2.000 kkal.'
+            : 'Pick your goal, weight, and height for your starting target, or jump straight in with 2,000 kcal.'}
+        </p>
+      </div>
 
       <form className="account-form" onSubmit={submitQuick} noValidate>
         <fieldset className="profile-choices">
           <legend>{id ? '1. Tujuan' : '1. Goal'}</legend>
           <div role="group" aria-label={id ? 'Tujuan' : 'Goal'} style={{ display: 'grid', gap: 8 }}>
             {goals.map((item) => (
-              <button
+              <Button
                 key={item.value}
                 type="button"
-                className={`site-button ${goal === item.value ? 'site-button-dark' : 'site-button-outline'}`}
+                variant={goal === item.value ? 'primary' : 'secondary'}
+                fullWidth
                 aria-pressed={goal === item.value}
                 disabled={pending}
                 onClick={() => setGoal(item.value)}
-                style={{ justifyContent: 'space-between', minHeight: 46 }}
               >
                 <span>{item.label}</span>
                 {goal === item.value && <span aria-hidden="true">✓</span>}
-              </button>
+              </Button>
             ))}
           </div>
         </fieldset>
@@ -174,26 +177,23 @@ export function QuickSetup({
           </label>
         </div>
 
-        {error && (
-          <p className="account-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <StatusBanner tone="error">{error}</StatusBanner>}
 
-        <button className="site-button site-button-dark" type="submit" disabled={pending} style={{ minHeight: 48 }}>
+        <Button variant="primary" size="lg" fullWidth type="submit" disabled={pending}>
           {pending ? (id ? 'Menyimpan...' : 'Saving...') : (id ? 'Mulai catat' : 'Start logging')}
           <ArrowRight size={18} aria-hidden="true" />
-        </button>
+        </Button>
 
-        <button
-          className="site-button site-button-outline"
+        <Button
+          variant="secondary"
+          size="lg"
+          fullWidth
           type="button"
           disabled={pending}
           onClick={() => void handleSkip()}
-          style={{ minHeight: 48 }}
         >
           {id ? 'Lewati dulu · pakai 2.000 kkal / 100 g protein' : 'Skip for now · use 2,000 kcal / 100 g protein'}
-        </button>
+        </Button>
       </form>
 
       {onFullSetup && (
@@ -203,6 +203,6 @@ export function QuickSetup({
           </button>
         </div>
       )}
-    </section>
+    </SurfaceCard>
   );
 }

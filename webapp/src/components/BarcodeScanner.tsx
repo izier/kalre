@@ -469,32 +469,36 @@ export function BarcodeScanner({
     if (!product) return [];
     const computeGrams = (multiplierToServing: number) =>
       Math.max(1, roundMacro1(product.servingGrams * multiplierToServing));
-    return [
+    const halfMultiplier = roundMacro1(0.5 * packServings);
+    const options: Array<{ id: 'half_pack' | 'serving' | 'full_pack' | 'double'; label: string; multiplier: number; grams: number }> = [
       {
-        id: 'half_pack' as const,
+        id: 'half_pack',
         label: id ? '½ bungkus' : '½ pack',
-        multiplier: roundMacro1(0.5 * packServings),
-        grams: computeGrams(0.5 * packServings)
+        multiplier: halfMultiplier,
+        grams: computeGrams(halfMultiplier)
       },
       {
-        id: 'serving' as const,
+        id: 'serving',
         label: id ? '1 takaran saji' : '1 serving',
         multiplier: 1,
         grams: computeGrams(1)
-      },
-      {
-        id: 'full_pack' as const,
+      }
+    ];
+    if (packServings !== 1) {
+      options.push({
+        id: 'full_pack',
         label: id ? '1 kemasan penuh' : '1 full pack',
         multiplier: packServings,
         grams: computeGrams(packServings)
-      },
-      {
-        id: 'double' as const,
-        label: '2x',
-        multiplier: 2,
-        grams: computeGrams(2)
-      }
-    ];
+      });
+    }
+    options.push({
+      id: 'double',
+      label: '2x',
+      multiplier: 2,
+      grams: computeGrams(2)
+    });
+    return options;
   }, [id, packServings, product]);
 
   const activeServing = useMemo(() => {

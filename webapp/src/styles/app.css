@@ -9,7 +9,6 @@ body {
   scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom));
   background-color: var(--bg);
   background-image: var(--bg-accent);
-  background-attachment: fixed;
   color: var(--text);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -117,6 +116,7 @@ body {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
 }
 
@@ -124,6 +124,7 @@ body {
   position: relative;
   min-width: 44px;
   min-height: 44px;
+  scroll-snap-align: center;
   padding: 7px 2px;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -180,8 +181,10 @@ body {
   background: var(--surface);
   color: var(--text);
   border-radius: 10px;
-  width: 34px;
-  height: 36px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   position: relative;
@@ -841,6 +844,9 @@ select:focus-visible,
   .card { padding: 13px; }
   .date-strip-wrap { gap: 3px; }
   .date-strip { gap: 3px; }
+  .action-mode-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-log .log-form { grid-template-columns: minmax(0, 1fr) 76px; }
+  .quick-log .log-form .btn { width: 76px; }
   .energy-hero { padding-inline: 14px; }
   .daily-nutrients { padding-inline: 13px; }
   .macro-grid { gap: 8px; }

@@ -261,7 +261,7 @@ export const indonesianCatalog: readonly CatalogFoodEntry[] = [
   e('KL192', ['Kacang tanah rebus', 'Boiled peanuts shelled', 'kacang rebus'], [318, 13.5, 21.2, 22.0, 6.2], [S.porsi(50)]),
   e('KL193', ['Edamame rebus', 'Boiled edamame beans', 'edamame'], [121, 11.9, 8.9, 5.2, 5.2], [S.cup(85), S.porsi(100)]),
   e('KL194', ['Keripik tempe', 'Crispy fried tempeh chips'], [474, 18.0, 34.0, 29.5, 4.8], [S.porsi(40)]),
-  e('KL195', ['Yogurt plain rendah lemak', 'Plain low-fat yogurt', 'greek yogurt', 'yogurt'], [63, 5.2, 7.0, 1.6, 0.0], [S.cup(150), S.gelas(150)]),
+  e('KL195', ['Yogurt plain rendah lemak', 'Plain low-fat yogurt', 'yogurt'], [63, 5.2, 7.0, 1.6, 0.0], [S.cup(150), S.gelas(150)]),
   e('KL196', ['Susu kedelai tawar', 'Unsweetened soy milk', 'susu kedelai'], [42, 3.6, 2.8, 1.9, 0.5], [S.gelas(250)]),
   e('KL197', ['Susu UHT full cream', 'Full cream UHT milk', 'susu kotak full cream'], [64, 3.2, 4.8, 3.5, 0.0], [S.gelas(250)]),
   e('KL198', ['Susu UHT rendah lemak', 'Low-fat UHT milk', 'susu low fat'], [46, 3.4, 5.0, 1.3, 0.0], [S.gelas(250)]),
@@ -301,7 +301,8 @@ export const indonesianCatalog: readonly CatalogFoodEntry[] = [
   e('KL228', ['Apel malang', 'Fresh apple', 'apel'], [52, 0.3, 13.8, 0.2, 2.4], [S.buah(150)]),
   e('KL229', ['Nanas potong', 'Fresh pineapple', 'nanas'], [50, 0.5, 13.1, 0.1, 1.4], [S.potong(100), S.porsi(150)]),
   e('KL230', ['Ikan goreng', 'Fried fish'], [208, 21.0, 2.0, 12.5, 0.0], [S.potong(90), S.buah(100), S.porsi(100)]),
-  e('KL231', ['Ikan bakar', 'Grilled fish'], [158, 23.0, 1.5, 6.5, 0.0], [S.potong(100), S.buah(110), S.porsi(110)])
+  e('KL231', ['Ikan bakar', 'Grilled fish'], [158, 23.0, 1.5, 6.5, 0.0], [S.potong(100), S.buah(110), S.porsi(110)]),
+  e('KL232', ['Greek yogurt plain', 'Plain Greek yogurt', 'greek yogurt'], [73, 10.0, 3.9, 1.9, 0.0], [S.cup(150), S.porsi(150)])
 ];
 
 // Global everyday staples using natural serving units (slice, cup, scoop, piece, bowl) for international users.

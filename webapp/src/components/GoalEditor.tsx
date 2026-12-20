@@ -29,9 +29,13 @@ export function GoalEditor({ user, lang, onRefresh }: {
   const paceLabels: Record<GoalPace, string> = id
     ? { gentle: 'Santai', moderate: 'Sedang', faster: 'Cepat' }
     : { gentle: 'Gentle', moderate: 'Steady', faster: 'Faster' };
-  const paceOptions: Array<[GoalPace, string]> = id
-    ? [['gentle', 'Santai (±0,25 kg/mgg)'], ['moderate', 'Sedang (±0,5 kg/mgg)'], ['faster', 'Cepat (±0,75 kg/mgg)']]
-    : [['gentle', 'Gentle (±0.25 kg/wk)'], ['moderate', 'Steady (±0.5 kg/wk)'], ['faster', 'Faster (±0.75 kg/wk)']];
+  const paceOptions: Array<[GoalPace, string]> = goal === 'gain'
+    ? (id
+      ? [['gentle', 'Santai (+3% surplus)'], ['moderate', 'Sedang (+5% surplus)'], ['faster', 'Cepat (+8% surplus)']]
+      : [['gentle', 'Gentle (+3% surplus)'], ['moderate', 'Steady (+5% surplus)'], ['faster', 'Faster (+8% surplus)']])
+    : (id
+      ? [['gentle', 'Santai (−0,25 kg/mgg)'], ['moderate', 'Sedang (−0,5 kg/mgg)'], ['faster', 'Cepat (−0,75 kg/mgg)']]
+      : [['gentle', 'Gentle (−0.25 kg/wk)'], ['moderate', 'Steady (−0.5 kg/wk)'], ['faster', 'Faster (−0.75 kg/wk)']]);
 
   const open = (nextGoal: Goal) => {
     setGoal(nextGoal);

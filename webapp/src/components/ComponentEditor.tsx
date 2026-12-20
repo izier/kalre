@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, type ComponentSelection, type FoodItem, type MacroTotals } from '../api/client';
-import { componentTotals, foodPortionLabel, portionGrams, scaleComponent, type ComponentEdit } from '../../../backend/src/services/foodComponents';
+import { componentTotals, foodPortionLabel, parseMeasuredPortion, portionGrams, scaleComponent, type ComponentEdit } from '../../../backend/src/services/foodComponents';
 import type { Language } from '../i18n/translations';
 import { formatNumber } from '../utils/numberFormat';
 import { FoodEvidenceLabel } from './FoodEvidence';
@@ -18,8 +18,8 @@ interface Props {
 type Row = { key: number; edit: ComponentEdit; item: FoodItem };
 const quickFactors = [0.5, 1, 1.5, 2] as const;
 
-function GramInput({ grams, baseGrams, busy, label, onFactor }: {
-  grams: number; baseGrams: number; busy: boolean; label: string; onFactor: (factor: number) => void;
+function GramInput({ grams, baseGrams, unit, busy, label, onFactor }: {
+  grams: number; baseGrams: number; unit: 'g' | 'ml'; busy: boolean; label: string; onFactor: (factor: number) => void;
 }) {
   const [draft, setDraft] = useState(String(grams));
   return <label className="component-grams">
@@ -32,7 +32,7 @@ function GramInput({ grams, baseGrams, busy, label, onFactor }: {
         onFactor(Math.abs(factor - 1) < 1e-8 ? 1 : factor);
       }}
       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
-    g
+    {unit}
   </label>;
 }
 
@@ -121,6 +121,7 @@ export function ComponentEditor({ lang, items, totals, revision = 0, onSave, onC
     {rows.map(({ key, item, edit }) => {
       const scaled = scaleComponent(item, edit.factor);
       const baseGrams = portionGrams(item) ?? 0;
+      const measuredUnit = parseMeasuredPortion(item.portionBasis?.portion ?? item.portion)?.unit ?? 'g';
       const scaledGrams = Number((portionGrams(scaled) ?? 0).toFixed(2));
       const setFactor = (factor: number) => setRows((current) =>
         current.map((row) => row.key === key ? { ...row, edit: { ...row.edit, factor } } : row));
@@ -143,7 +144,8 @@ export function ComponentEditor({ lang, items, totals, revision = 0, onSave, onC
             ))}
           </div>
           {baseGrams > 0 && scaledGrams > 0 && <GramInput key={`${scaledGrams}:${edit.factor}`} grams={scaledGrams}
-            baseGrams={baseGrams} busy={busy} label={`${item.name} (${id ? 'gram' : 'grams'})`} onFactor={setFactor} />}
+            baseGrams={baseGrams} unit={measuredUnit} busy={busy}
+            label={`${item.name} (${measuredUnit === 'ml' ? 'ml' : id ? 'gram' : 'grams'})`} onFactor={setFactor} />}
           <button type="button" className="btn btn-secondary" disabled={busy} aria-label={(id ? 'Hapus ' : 'Remove ') + item.name}
             onClick={() => setRows((current) => current.filter((row) => row.key !== key))}>{id ? 'Hapus' : 'Remove'}</button>
         </div>

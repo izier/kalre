@@ -14,11 +14,27 @@ export interface SiteDictionary {
   terms: string;
   privacy: string;
   telegramLink: string;
+  taglinePill: string;
   heroTitle: string;
   heroSubtitle: string;
   heroPrimaryCta: string;
   heroSecondaryCta: string;
   heroTrust: string;
+  platformsLabel: string;
+  modeLog: string;
+  modeCheck: string;
+  modeChat: string;
+  modePlan: string;
+  remainingToday: string;
+  stripBetaTitle: string;
+  stripBetaSub: string;
+  stripBasisTitle: string;
+  stripBasisSub: string;
+  stripFaqTitle: string;
+  stripFaqSub: string;
+  customLimitsToggle: string;
+  carryToSignup: string;
+  closeLabel: string;
   pageTitleLanding: string;
   pageTitlePrivacy: string;
   pageTitleTerms: string;
@@ -59,17 +75,33 @@ export const siteText: Record<Language, SiteDictionary> = {
     signIn: 'Masuk',
     startFree: 'Coba Gratis',
     footerInfoLabel: 'Informasi Kalre',
-    footerTagline: 'Foto. Catat. Bandingkan menu di Web & Telegram.',
+    footerTagline: 'Foto. Catat. Web, iOS, Android & Telegram.',
     terms: 'Ketentuan',
     privacy: 'Privasi',
     telegramLink: 'Kalre di Telegram',
-    heroTitle: 'Catat makan, cek menu sebelum pesan, dan pantau gizi harian.',
+    taglinePill: 'Foto. Catat.',
+    heroTitle: 'Catat makan, cek menu, dan pantau gizi harian.',
     heroSubtitle:
-      'Kirim foto piring, pindai barcode atau label BPOM, atau tulis satu baris chat untuk mencatat kalori dan 4 makro berdasarkan referensi TKPI & USDA. Bandingkan pilihan makan siang sebelum membeli, rencanakan menu dan olahraga, lalu terima evaluasi mingguan di satu akun Web dan Telegram.',
-    heroPrimaryCta: 'Mulai gratis 7 hari',
+      'Coba simulasi langsung di samping: foto piring, bandingkan makan siang, chat 1 baris, dan hitung target.',
+    heroPrimaryCta: 'Uji coba 7 hari',
     heroSecondaryCta: 'Buka di Telegram',
-    heroTrust: 'Gratis selama beta · Uji coba 7 hari tanpa kartu kredit · Sinkron Web & Telegram',
-    pageTitleLanding: 'kalre · Catat gizi harian & cek menu di Web dan Telegram',
+    heroTrust: 'Gratis selama beta · Tanpa kartu kredit',
+    platformsLabel: 'iOS · Android · Web · Telegram',
+    modeLog: 'Catat',
+    modeCheck: 'Cek',
+    modeChat: 'Chat',
+    modePlan: 'Target',
+    remainingToday: 'Sisa hari ini',
+    stripBetaTitle: 'Uji coba beta 7 hari',
+    stripBetaSub: '15 cek otomatis + catat ulang tanpa batas',
+    stripBasisTitle: 'Referensi jelas',
+    stripBasisSub: 'TKPI, USDA, BPOM Atwater & EER-2023',
+    stripFaqTitle: 'Pertanyaan umum',
+    stripFaqSub: 'Sinkron Web/Telegram, privasi & biaya',
+    customLimitsToggle: 'Sesuaikan batas & bawa ke daftar',
+    carryToSignup: 'Bawa batas ini ke akun',
+    closeLabel: 'Tutup',
+    pageTitleLanding: 'kalre · Foto. Catat.',
     pageTitlePrivacy: 'Privasi Kalre',
     pageTitleTerms: 'Ketentuan Kalre',
     pageTitleNotFound: '404 · Halaman tidak ditemukan · kalre',
@@ -79,25 +111,21 @@ export const siteText: Record<Language, SiteDictionary> = {
     notFoundOpenApp: 'Buka Aplikasi',
     ledgerKicker: 'Cara Kalre bekerja',
     ledgerTitle: 'Empat alur nyata dari sebelum pesan sampai evaluasi Minggu.',
-    ledgerSubtitle:
-      'Dirancang untuk makanan Indonesia sehari-hari—mulai dari warteg, nasi Padang, kemasan BPOM, hingga masakan rumah.',
+    ledgerSubtitle: 'Dirancang untuk makanan Indonesia sehari-hari.',
     comparatorKicker: 'Simulasi interaktif',
     comparatorTitle: 'Uji pembanding menu sebelum memesan.',
-    comparatorSubtitle:
-      'Atur batas Rupiah dan syarat gizi, ubah harga atau jumlah porsi contoh, lalu bawa batas yang sama saat mendaftar.',
-    methodsKicker: 'Basis perhitungan & ekosistem',
+    comparatorSubtitle: 'Atur batas Rupiah dan gizi, lalu bawa saat mendaftar.',
+    methodsKicker: 'Basis perhitungan',
     methodsTitle: 'Angka rujukan yang jelas, bukan tebakan acak.',
     pricingKicker: 'Akses Beta Tertutup',
     pricingTitle: 'Uji coba 7 hari tanpa kartu kredit.',
-    pricingSubtitle:
-      'Pembayaran web dijeda selama masa beta tertutup. Tidak ada tagihan otomatis setelah masa uji coba berakhir.',
+    pricingSubtitle: 'Tidak ada tagihan otomatis setelah masa uji coba berakhir.',
     betaTitle: 'Uji Coba Beta Kalre',
     betaPrice: 'Rp0 selama 7 hari',
     betaTag: 'Tanpa kartu',
     includedTitle: 'Yang didapat selama uji coba:',
     pricingCta: 'Mulai gratis 7 hari',
-    pricingNote:
-      'Perpanjangan opsional tersedia satu kali lewat Telegram Stars tanpa langganan otomatis. Catatanmu tetap dapat dilihat di Riwayat.',
+    pricingNote: 'Perpanjangan opsional tersedia satu kali lewat Telegram Stars tanpa langganan otomatis.',
     faqKicker: 'Pertanyaan umum',
     faqTitle: 'Hal yang sering ditanyakan.'
   },
@@ -111,17 +139,33 @@ export const siteText: Record<Language, SiteDictionary> = {
     signIn: 'Sign in',
     startFree: 'Start Free',
     footerInfoLabel: 'Kalre information',
-    footerTagline: 'Snap it. Track it. Across Web and Telegram.',
+    footerTagline: 'Snap it. Track it. Web, iOS, Android & Telegram.',
     terms: 'Terms',
     privacy: 'Privacy',
     telegramLink: 'Kalre on Telegram',
-    heroTitle: 'Log everyday meals, check menus before ordering, and track daily nutrition.',
+    taglinePill: 'Snap it. Track it.',
+    heroTitle: 'Log meals, check menus, and track daily nutrition.',
     heroSubtitle:
-      'Snap a plate, scan a barcode or BPOM nutrition label, or type one line of chat to log calories and four core macros grounded in TKPI and USDA data. Compare choices before you buy, build meal and workout plans, and review weekly trends across one synced Web and Telegram account.',
-    heroPrimaryCta: 'Start 7-day free trial',
+      'Try the live demo: break down a plate, compare lunch options, log in one line, and tune your target.',
+    heroPrimaryCta: 'Start 7-day trial',
     heroSecondaryCta: 'Open in Telegram',
-    heroTrust: 'Free during beta · 7-day no-card trial · Synced across Web & Telegram',
-    pageTitleLanding: 'kalre · Daily nutrition & pre-meal checks on Web and Telegram',
+    heroTrust: 'Free during beta · No credit card',
+    platformsLabel: 'iOS · Android · Web · Telegram',
+    modeLog: 'Log',
+    modeCheck: 'Check',
+    modeChat: 'Chat',
+    modePlan: 'Plan',
+    remainingToday: 'Left today',
+    stripBetaTitle: '7-day beta trial',
+    stripBetaSub: '15 smart checks + unlimited quick repeats',
+    stripBasisTitle: 'Published references',
+    stripBasisSub: 'TKPI, USDA, BPOM Atwater & EER-2023',
+    stripFaqTitle: 'Questions & FAQ',
+    stripFaqSub: 'Web/Telegram sync, privacy & pricing',
+    customLimitsToggle: 'Customize limits & carry to sign-up',
+    carryToSignup: 'Carry limits to sign-up',
+    closeLabel: 'Close',
+    pageTitleLanding: 'kalre · Snap it. Track it.',
     pageTitlePrivacy: 'Kalre privacy',
     pageTitleTerms: 'Kalre terms',
     pageTitleNotFound: '404 · Page not found · kalre',
@@ -131,25 +175,21 @@ export const siteText: Record<Language, SiteDictionary> = {
     notFoundOpenApp: 'Open App',
     ledgerKicker: 'How Kalre works',
     ledgerTitle: 'Four practical workflows from ordering lunch to Sunday review.',
-    ledgerSubtitle:
-      'Built around real Indonesian and everyday home meals—warteg plates, Padang, packaged labels, and takeout.',
+    ledgerSubtitle: 'Built around everyday Indonesian and home meals.',
     comparatorKicker: 'Interactive simulator',
     comparatorTitle: 'Test the pre-meal comparator with live limits.',
-    comparatorSubtitle:
-      'Set a Rupiah ceiling and nutrition guard, edit sample prices or servings, and carry your exact limits into sign-up.',
-    methodsKicker: 'Calculation basis & ecosystem',
+    comparatorSubtitle: 'Set a Rupiah ceiling and carry your limits into sign-up.',
+    methodsKicker: 'Calculation basis',
     methodsTitle: 'Published references, open to inspection.',
     pricingKicker: 'Closed Beta Access',
     pricingTitle: '7-day free trial with no credit card.',
-    pricingSubtitle:
-      'Web checkout is paused during closed beta. Nothing auto-renews when your trial ends.',
+    pricingSubtitle: 'Nothing auto-renews when your trial ends.',
     betaTitle: 'Kalre Beta Trial',
     betaPrice: 'Rp0 for 7 days',
     betaTag: 'No card needed',
     includedTitle: 'Included in the trial:',
     pricingCta: 'Start 7-day free trial',
-    pricingNote:
-      'Optional one-time extensions are available via Telegram Stars with no recurring billing. Confirmed logs stay readable in Your history.',
+    pricingNote: 'Optional one-time extensions are available via Telegram Stars with no recurring billing.',
     faqKicker: 'Questions',
     faqTitle: 'Frequently asked questions.'
   }

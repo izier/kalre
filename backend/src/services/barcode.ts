@@ -139,7 +139,7 @@ function toFiniteNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-function parseServingGrams(servingQty: unknown, servingSize: unknown, productQty?: unknown): number {
+function parseServingGrams(servingQty: unknown, servingSize: unknown, productQty?: unknown): { grams: number; explicit: boolean } {
   if (typeof servingSize === 'string') {
     const regex = /(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gram|grams|ml|cc|l)\b/gi;
     let match: RegExpExecArray | null;
@@ -148,7 +148,7 @@ function parseServingGrams(servingQty: unknown, servingSize: unknown, productQty
       const unit = match[2].toLowerCase();
       const grams = (unit === 'kg' || unit === 'l') ? rawVal * 1000 : rawVal;
       if (Number.isFinite(grams) && grams > 0 && grams <= 2000) {
-        return Math.round(grams * 10) / 10;
+        return { grams: Math.round(grams * 10) / 10, explicit: true };
       }
     }
   }
@@ -157,14 +157,14 @@ function parseServingGrams(servingQty: unknown, servingSize: unknown, productQty
   const looksLikeCount = typeof servingSize === 'string' &&
     /\b(?:bungkus|pack|sachet|botol|kaleng|cup|pcs|pc|buah|keping|potong|slice|slices|piece|pieces|bar|bars|sajian|serving|servings)\b/i.test(servingSize);
   if (qty !== undefined && qty > 0 && qty <= 2000 && !(looksLikeCount && qty <= 5)) {
-    return Math.round(qty * 10) / 10;
+    return { grams: Math.round(qty * 10) / 10, explicit: true };
   }
 
   const packGrams = toFiniteNumber(productQty);
   if (packGrams !== undefined && packGrams > 5 && packGrams <= 150) {
-    return Math.round(packGrams * 10) / 10;
+    return { grams: Math.round(packGrams * 10) / 10, explicit: false };
   }
-  return 100;
+  return { grams: 100, explicit: false };
 }
 
 function readEnergyKcalCandidate(
@@ -250,7 +250,11 @@ export async function fetchOpenFoodFactsProduct(
     if (!name) return null;
 
     const nutriments = product.nutriments ?? {};
-    const servingGrams = parseServingGrams(product.serving_quantity, product.serving_size, product.product_quantity);
+    const { grams: servingGrams, explicit: hasExplicitServingGrams } = parseServingGrams(
+      product.serving_quantity,
+      product.serving_size,
+      product.product_quantity
+    );
 
     const p100 = toFiniteNumber(nutriments['proteins_100g']);
     const c100 = toFiniteNumber(nutriments['carbohydrates_100g']);
@@ -290,6 +294,7 @@ export async function fetchOpenFoodFactsProduct(
 
     let per100g = valid100;
     if (
+      hasExplicitServingGrams &&
       servingGrams !== 100 &&
       calServ !== undefined &&
       cal100 !== undefined &&
@@ -299,9 +304,9 @@ export async function fetchOpenFoodFactsProduct(
     ) {
       // Detect common OpenFoodFacts mistake where per-serving values were entered into _100g fields.
       per100g = validServingAs100;
-    } else if (!per100g && validServingAs100) {
+    } else if (!per100g && validServingAs100 && (hasExplicitServingGrams || !cal100)) {
       per100g = validServingAs100;
-    } else if (per100g && validServingAs100) {
+    } else if (per100g && validServingAs100 && hasExplicitServingGrams) {
       const diff = Math.abs(per100g.calories - validServingAs100.calories);
       if (diff > Math.max(40, 0.3 * per100g.calories)) {
         return null;

@@ -25,6 +25,15 @@ interface UnifiedUserRow {
 }
 
 export function AdminTab({ lang }: Props) {
+  const kcalUnit = lang === 'id' ? 'kkal' : 'kcal';
+  const localDateKey = (iso: string): string => {
+    const dt = new Date(iso);
+    if (!Number.isFinite(dt.getTime())) return iso.slice(0, 10);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
   const txt = uiText[lang];
   const [overview, setOverview] = useState<AdminOverviewPayload | null>(null);
   const [identifier, setIdentifier] = useState('');
@@ -356,11 +365,13 @@ export function AdminTab({ lang }: Props) {
                 ? txt.accessAdmin
                 : u.status === 'revoked'
                   ? txt.revoked
-                  : u.status === 'active'
-                    ? u.expiresAt
-                      ? formatShortDate(u.expiresAt.slice(0, 10), lang)
-                      : txt.lifetime
-                    : txt.accessNotAllowed;
+                  : u.status === 'expired'
+                    ? (id ? 'Kedaluwarsa' : 'Expired')
+                    : u.status === 'active'
+                      ? u.expiresAt
+                        ? formatShortDate(localDateKey(u.expiresAt), lang)
+                        : txt.lifetime
+                      : txt.accessNotAllowed;
 
             return (
               <div key={u.key} className="meal-item">
@@ -368,7 +379,7 @@ export function AdminTab({ lang }: Props) {
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
                   <div className="muted" style={{ fontSize: 12 }}>
                     {u.telegramId ? `ID ${u.telegramId}` : ''}
-                    {u.targetCalories ? ` • ${formatNumber(u.targetCalories, lang)} kcal` : ''}
+                    {u.targetCalories ? ` • ${formatNumber(u.targetCalories, lang)} ${kcalUnit}` : ''}
                     {` • `}
                     <strong>{statusLabel}</strong>
                     {` (${accessSourceLabel(u.source, lang)})`}
@@ -430,7 +441,7 @@ export function AdminTab({ lang }: Props) {
                 </div>
                 <div className="muted" style={{ fontSize: 12 }}>
                   ⭐ {formatNumber(p.amount, lang)} {p.currency} • +{countLabel(p.daysGranted, 'day', lang)} •{' '}
-                  {formatShortDate(p.createdAt.slice(0, 10), lang)}
+                  {formatShortDate(localDateKey(p.createdAt), lang)}
                 </div>
               </div>
             </div>

@@ -217,7 +217,7 @@ export function MealComparison({
   const fallbackMealProtein = result?.mealTargetProteinG ?? (targets ? Math.round(targets.proteinG / 3) : null);
   const targetKcal = result?.targetKcal ?? fallbackMealKcal;
   const targetProteinG = result?.targetProteinG ?? fallbackMealProtein;
-  const ceiling = effectiveCeiling(budget?.limits.meal ?? budget?.ceiling ?? null, budgetParse.valid ? budgetParse.value : null);
+  const ceiling = effectiveCeiling(budget?.ceiling ?? budget?.limits.meal ?? null, budgetParse.valid ? budgetParse.value : null);
   const minProteinG = minProteinParse.valid ? minProteinParse.value : null;
   const maxSugarG = maxSugarParse.valid ? maxSugarParse.value : null;
   const maxFatG = maxFatParse.valid ? maxFatParse.value : null;

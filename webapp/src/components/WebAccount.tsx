@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, LogOut, ScanLine, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Globe, LogOut, ScanLine, Send } from 'lucide-react';
 import { lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   createUserWithEmailAndPassword,
@@ -11,7 +11,6 @@ import {
 } from 'firebase/auth';
 import { api, ApiError, setBrowserToken, type AccountStatus, type WebProfileInput } from '../api/client';
 import {
-  appleProvider,
   completeRedirectSignIn,
   friendlyAuthError,
   googleProvider,
@@ -27,7 +26,8 @@ import { clearDemoHandoff, DEMO_HANDOFF_PARAM, demoHandoffRequested, demoHandoff
 import { saveAppLanguage } from '../utils/appLanguage';
 import { parseTargetWeightKg } from '../../../backend/src/services/goalTarget';
 import { QuickSetup } from './QuickSetup';
-import { BrandLatticeBackdrop, BrandMark, Button, LinkButton, StatusBanner, SurfaceCard } from './ui';
+import { BrandBackdropSlot, BrandMark, Button, LinkButton, SegmentedControl, StatusBanner, SurfaceCard } from './ui';
+import { onSpaLinkClick } from '../utils/spaNav';
 
 const App = lazy(() => import('../App').then(({ App }) => ({ default: App })));
 const MembershipPanel = lazy(() => import('./MembershipPanel').then(({ MembershipPanel }) => ({ default: MembershipPanel })));
@@ -136,19 +136,21 @@ function ProfileForm({
     }
   };
   return (
-    <section className="account-card account-card-wide" aria-labelledby="onboarding-title">
-      {onBackToQuick && (
-        <button type="button" className="back-link" onClick={onBackToQuick}>
-          <ArrowLeft size={16} aria-hidden="true" />
-          {id ? 'Kembali ke pengaturan cepat' : 'Back to quick setup'}
-        </button>
-      )}
-      <h1 id="onboarding-title">{id ? 'Atur targetmu.' : 'Set your targets.'}</h1>
-      <p>
-        {id
-          ? 'Kalre memakai data ini untuk menghitung target kalori dan makro. Uji coba 7 hari dimulai saat profil tersimpan.'
-          : 'Kalre uses these details to calculate your calorie and macro targets. Your 7-day trial starts when you save.'}
-      </p>
+    <SurfaceCard variant="stage" className="ds-auth-card ds-auth-card-wide" aria-labelledby="onboarding-title">
+      <div className="ds-auth-header">
+        {onBackToQuick && (
+          <button type="button" className="ds-back-pill" onClick={onBackToQuick}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            {id ? 'Kembali ke pengaturan cepat' : 'Back to quick setup'}
+          </button>
+        )}
+        <h1 id="onboarding-title">{id ? 'Atur targetmu.' : 'Set your targets.'}</h1>
+        <p>
+          {id
+            ? 'Kalre memakai data ini untuk menghitung target kalori dan makro. Uji coba 7 hari dimulai saat profil tersimpan.'
+            : 'Kalre uses these details to calculate your calorie and macro targets. Your 7-day trial starts when you save.'}
+        </p>
+      </div>
       <form className="account-form profile-form" onSubmit={submit}>
         <label>
           {id ? 'Nama panggilan' : 'First name'}
@@ -195,9 +197,15 @@ function ProfileForm({
             </label>
             <fieldset className="profile-choices field-wide">
               <legend>{id ? 'Kecepatan progres' : 'Progress pace'}</legend>
-              <label><input type="radio" name="goalPace" value="gentle" />{id ? 'Santai (±0,25 kg/mgg)' : 'Gentle (±0.25 kg/wk)'}</label>
-              <label><input type="radio" name="goalPace" value="moderate" defaultChecked />{id ? 'Sedang (±0,5 kg/mgg)' : 'Steady (±0.5 kg/wk)'}</label>
-              <label><input type="radio" name="goalPace" value="faster" />{id ? 'Cepat (±0,75 kg/mgg)' : 'Faster (±0.75 kg/wk)'}</label>
+              <label><input type="radio" name="goalPace" value="gentle" />{goal === 'gain'
+                ? (id ? 'Santai (+3% surplus)' : 'Gentle (+3% surplus)')
+                : (id ? 'Santai (−0,25 kg/mgg)' : 'Gentle (−0.25 kg/wk)')}</label>
+              <label><input type="radio" name="goalPace" value="moderate" defaultChecked />{goal === 'gain'
+                ? (id ? 'Sedang (+5% surplus)' : 'Steady (+5% surplus)')
+                : (id ? 'Sedang (−0,5 kg/mgg)' : 'Steady (−0.5 kg/wk)')}</label>
+              <label><input type="radio" name="goalPace" value="faster" />{goal === 'gain'
+                ? (id ? 'Cepat (+8% surplus)' : 'Faster (+8% surplus)')
+                : (id ? 'Cepat (−0,75 kg/mgg)' : 'Faster (−0.75 kg/wk)')}</label>
             </fieldset>
           </>
         )}
@@ -219,12 +227,12 @@ function ProfileForm({
             style={{ fontSize: 16 }}
           />
         </label>
-        {error && <p className="account-error field-wide" role="alert">{error}</p>}
-        <button className="site-button site-button-dark field-wide" disabled={pending}>
+        {error && <div className="field-wide"><StatusBanner tone="error">{error}</StatusBanner></div>}
+        <Button variant="primary" size="lg" fullWidth type="submit" disabled={pending} className="field-wide">
           {id ? 'Simpan & mulai uji coba' : 'Save & start free trial'} <ArrowRight size={18} aria-hidden="true" />
-        </button>
+        </Button>
       </form>
-    </section>
+    </SurfaceCard>
   );
 }
 
@@ -243,6 +251,7 @@ export function WebAccount() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const authenticated = Boolean(telegramSignedIn || session?.user);
   const accountOwner = authenticated ? (telegramSignedIn ? 'telegram' : session?.user.uid) : undefined;
   const account = accountOwner && loadedAccount?.owner === accountOwner ? loadedAccount.status : null;
@@ -383,7 +392,7 @@ export function WebAccount() {
 
   return <div className="public-site account-page">
     <SiteHeader lang={lang} toggleLanguage={toggleLanguage} compact />
-    <BrandLatticeBackdrop className="ds-auth-stage">
+    <BrandBackdropSlot className="ds-auth-stage">
       <main className="page-width account-main">
         {wantsDemoHandoff && !hasDemoHandoff && <StatusBanner tone="info">{demoHandoffWarning(lang)}</StatusBanner>}
         {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) ? (
@@ -444,9 +453,9 @@ export function WebAccount() {
             clearTelegramLoginChallenge(); setShowTelegram(false);
           }} />
         ) : (
-          <SurfaceCard className="ds-auth-card" aria-labelledby="account-title">
+          <SurfaceCard variant="stage" className="ds-auth-card" aria-labelledby="account-title">
             <div className="ds-auth-header">
-              <a className="ds-back-pill" href="/landing">
+              <a className="ds-back-pill" href="/landing" onClick={onSpaLinkClick('/landing')}>
                 <ArrowLeft size={15} aria-hidden="true" />{id ? 'Beranda' : 'Home'}
               </a>
               <BrandMark size="sm" />
@@ -461,16 +470,28 @@ export function WebAccount() {
             </div>
 
             {mode !== 'reset' && (
+              <div style={{ marginBottom: 14 }}>
+                <SegmentedControl
+                  fullWidth
+                  ariaLabel={id ? 'Pilih mode akun' : 'Choose account mode'}
+                  value={mode}
+                  onChange={switchMode}
+                  options={[
+                    { value: 'signin', label: id ? 'Masuk' : 'Sign in' },
+                    { value: 'signup', label: id ? 'Buat akun' : 'Create account' }
+                  ]}
+                />
+              </div>
+            )}
+
+            {mode !== 'reset' && (
               <div className="telegram-login-option">
                 <div className="oauth-stack">
                   <Button variant="secondary" fullWidth disabled={pending} onClick={() => void run(() => signInWithProvider(googleProvider).then(() => {}))}>
-                    {id ? 'Lanjutkan dengan Google' : 'Continue with Google'}
-                  </Button>
-                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => void run(() => signInWithProvider(appleProvider).then(() => {}))}>
-                    {id ? 'Lanjutkan dengan Apple' : 'Continue with Apple'}
+                    <Globe size={17} aria-hidden="true" />{id ? 'Lanjutkan dengan Google' : 'Continue with Google'}
                   </Button>
                   <Button variant="secondary" fullWidth disabled={pending} onClick={() => { setShowTelegram(true); setError(''); setNotice(''); }}>
-                    <ScanLine size={18} aria-hidden="true" />{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}
+                    <ScanLine size={17} aria-hidden="true" />{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}
                   </Button>
                 </div>
                 <p>{id ? 'atau gunakan email' : 'or use email'}</p>
@@ -498,14 +519,36 @@ export function WebAccount() {
               {mode !== 'reset' && (
                 <label>
                   {id ? 'Kata sandi' : 'Password'}
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={mode === 'signup' ? 8 : undefined}
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    style={{ fontSize: 16 }}
-                  />
+                  <span style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <input
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={mode === 'signup' ? 8 : undefined}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      style={{ fontSize: 16, width: '100%', paddingRight: 44 }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? (id ? 'Sembunyikan sandi' : 'Hide password') : (id ? 'Lihat sandi' : 'Show password')}
+                      onClick={() => setShowPassword((v) => !v)}
+                      style={{
+                        position: 'absolute',
+                        right: 6,
+                        width: 34,
+                        height: 34,
+                        border: 0,
+                        background: 'transparent',
+                        color: 'var(--muted)',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                    </button>
+                  </span>
                 </label>
               )}
               {mode === 'signup' && (
@@ -513,8 +556,8 @@ export function WebAccount() {
                   <input type="checkbox" required />
                   <span>
                     {id
-                      ? <>Saya menyetujui <a href="/terms" target="_blank" rel="noreferrer">ketentuan</a> dan telah membaca <a href="/privacy" target="_blank" rel="noreferrer">informasi privasi</a>.</>
-                      : <>I agree to the <a href="/terms" target="_blank" rel="noreferrer">terms</a> and have read the <a href="/privacy" target="_blank" rel="noreferrer">privacy information</a>.</>}
+                      ? <>Saya menyetujui <a href="/terms" onClick={onSpaLinkClick('/terms')}>ketentuan</a> dan telah membaca <a href="/privacy" onClick={onSpaLinkClick('/privacy')}>informasi privasi</a>.</>
+                      : <>I agree to the <a href="/terms" onClick={onSpaLinkClick('/terms')}>terms</a> and have read the <a href="/privacy" onClick={onSpaLinkClick('/privacy')}>privacy information</a>.</>}
                   </span>
                 </label>
               )}
@@ -552,7 +595,7 @@ export function WebAccount() {
           </div>
         )}
       </main>
-    </BrandLatticeBackdrop>
+    </BrandBackdropSlot>
     <Footer lang={lang} />
   </div>;
 }

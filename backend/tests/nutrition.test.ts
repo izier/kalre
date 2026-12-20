@@ -6,8 +6,10 @@ import {
   computeWeeklyStats,
   scaleActivityLog,
   scaleFoodLog,
-  sumActivityTotals
+  sumActivityTotals,
+  weighInProfileUpdate
 } from '../src/services/nutrition.js';
+import { scaleComponent } from '../src/services/foodComponents.js';
 import type { ActivityLog, FoodLog, WeightLog } from '../src/types/domain.js';
 
 describe('nutrition service', () => {
@@ -147,5 +149,53 @@ describe('nutrition service', () => {
 
     const clamped = adjustActivityDuration(acts[0], -40);
     expect(clamped.durationMin).toBe(5);
+  });
+
+  it('does not drift or erase gain pace surplus on repeated weigh-ins', () => {
+    for (const pace of ['gentle', 'moderate', 'faster'] as const) {
+      const startTargets = calculateDailyTargets({
+        gender: 'male',
+        age: 28,
+        heightCm: 175,
+        weightKg: 70,
+        activityLevel: 'light',
+        goal: 'gain',
+        goalPace: pace
+      });
+      const user = {
+        telegramId: '1',
+        firstName: 'Adi',
+        language: 'en' as const,
+        timezone: 'Asia/Jakarta',
+        gender: 'male' as const,
+        age: 28,
+        heightCm: 175,
+        weightKg: 70,
+        activityLevel: 'light' as const,
+        goal: 'gain' as const,
+        goalPace: pace,
+        targets: startTargets,
+        reminders: { enabled: false, breakfast: '07:00', lunch: '12:00', dinner: '19:00', eveningCheckin: '21:00', weeklyReviewDay: 0, weeklyReviewTime: '20:00', lastSent: {} },
+        onboardingStep: 'done' as const,
+        chatMode: 'default' as const,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z'
+      };
+      const update = weighInProfileUpdate(user, { dateKey: '2026-12-02', loggedAt: '2026-12-02T08:00:00.000Z', weightKg: 70 });
+      expect(update.targets?.calories).toBe(startTargets.calories);
+    }
+  });
+
+  it('preserves ml units when scaling liquid food components', () => {
+    const scaled = scaleComponent({
+      name: 'Susu UHT',
+      portion: '250 ml',
+      calories: 160,
+      proteinG: 8,
+      carbsG: 12,
+      fatG: 8.8
+    }, 1.5);
+    expect(scaled.portion).toBe('375 ml');
+    expect(scaled.calories).toBe(240);
   });
 });

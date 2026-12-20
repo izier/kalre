@@ -1,9 +1,17 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 
-import { linkWithPopup, onAuthStateChanged, sendEmailVerification, signInWithPopup, unlink } from 'firebase/auth';
+import {
+  EmailAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithPopup,
+  unlink
+} from 'firebase/auth';
 import { api, ApiError, type AccountLinkChallenge, type AccountLinksPayload, type BillingSummary } from '../api/client';
-import { appleProvider, friendlyAuthError, googleProvider, webAuth } from '../api/browserAuth';
+import { friendlyAuthError, googleProvider, webAuth } from '../api/browserAuth';
 import type { Language } from '../i18n/translations';
 import { botUrl } from '../utils/botLink';
 import { webPlans, type SandboxOrder, type WebPlan } from '../../../backend/src/types/webCheckout';
@@ -71,6 +79,9 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
   const [fbProviders, setFbProviders] = useState<string[]>(() =>
     webAuth.currentUser?.providerData.map((p) => p.providerId) ?? []
   );
+  const [showEmailLinkForm, setShowEmailLinkForm] = useState(false);
+  const [linkEmail, setLinkEmail] = useState('');
+  const [linkPassword, setLinkPassword] = useState('');
 
   useEffect(() => onAuthStateChanged(webAuth, (user) => {
     setFbUser(user);
@@ -131,9 +142,8 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     : 'Verify your email first before linking or changing accounts.';
 
   const hasGoogle = fbProviders.includes('google.com') || links.currentSignInProvider === 'google.com' || links.linkedProviders?.firebaseProvider === 'google.com';
-  const hasApple = fbProviders.includes('apple.com') || links.currentSignInProvider === 'apple.com' || links.linkedProviders?.firebaseProvider === 'apple.com';
   const hasPassword = fbProviders.includes('password') || links.currentSignInProvider === 'password' || links.linkedProviders?.firebaseProvider === 'password';
-  const fbSubProviderCount = [hasGoogle, hasApple, hasPassword].filter(Boolean).length;
+  const fbSubProviderCount = [hasGoogle, hasPassword].filter(Boolean).length;
 
   const resendVerification = async () => {
     if (!signedInFbUser) return;
@@ -177,21 +187,18 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     finally { setBusy(false); }
   };
 
-  const startOAuthLink = async (which: 'google' | 'apple') => {
+  const startGoogleLink = async () => {
     if (isEmailUnverified) { setErrorMsg(unverifiedGuardMsg); return; }
     setBusy(true); setErrorMsg(''); setStatusMsg(''); setPreview(null);
-    const provider = which === 'google' ? googleProvider : appleProvider;
     try {
       if (signedInFbUser) {
-        await linkWithPopup(signedInFbUser, provider);
+        await linkWithPopup(signedInFbUser, googleProvider);
         await signedInFbUser.reload();
         syncFbProviders();
-        setStatusMsg(which === 'google'
-          ? (id ? 'Akun Google berhasil dihubungkan.' : 'Google account linked.')
-          : (id ? 'Akun Apple berhasil dihubungkan.' : 'Apple account linked.'));
+        setStatusMsg(id ? 'Akun Google berhasil dihubungkan.' : 'Google account linked.');
         onLinked();
       } else {
-        const cred = await signInWithPopup(webAuth, provider);
+        const cred = await signInWithPopup(webAuth, googleProvider);
         const token = await cred.user.getIdToken();
         const res = await api.previewFirebaseLink(token);
         setPendingToken(token);
@@ -203,9 +210,36 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     } finally { setBusy(false); }
   };
 
+  const handleLinkEmailPassword = async () => {
+    if (isEmailUnverified) { setErrorMsg(unverifiedGuardMsg); return; }
+    if (!signedInFbUser) return;
+    const targetEmail = (linkEmail || signedInFbUser.email || '').trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setErrorMsg(id ? 'Masukkan alamat email yang valid.' : 'Enter a valid email address.');
+      return;
+    }
+    if (linkPassword.length < 6) {
+      setErrorMsg(id ? 'Kata sandi minimal 6 karakter.' : 'Password must be at least 6 characters.');
+      return;
+    }
+    setBusy(true); setErrorMsg(''); setStatusMsg('');
+    try {
+      const credential = EmailAuthProvider.credential(targetEmail, linkPassword);
+      await linkWithCredential(signedInFbUser, credential);
+      await signedInFbUser.reload();
+      syncFbProviders();
+      setLinkPassword('');
+      setShowEmailLinkForm(false);
+      setStatusMsg(id ? 'Email & kata sandi berhasil dihubungkan.' : 'Email & password linked.');
+      onLinked();
+    } catch (err) {
+      setErrorMsg(friendlyAuthError(err, lang));
+    } finally { setBusy(false); }
+  };
+
   const handleUnlinkBackendProvider = async (provider: 'telegram' | 'firebase') => {
     if (isEmailUnverified) { setErrorMsg(unverifiedGuardMsg); return; }
-    const label = provider === 'telegram' ? 'Telegram' : 'Web (Google/Apple/Email)';
+    const label = provider === 'telegram' ? 'Telegram' : 'Web (Google/Email)';
     if (!window.confirm(id
       ? `Putuskan tautan ${label} dari akun Kalre ini? Data jurnalmu tetap aman di akun utama.`
       : `Disconnect ${label} from this Kalre account? Your diary stays safely on your main account.`)) return;
@@ -222,10 +256,10 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     } finally { setBusy(false); }
   };
 
-  const handleUnlinkFirebaseSub = async (providerId: 'google.com' | 'apple.com') => {
+  const handleUnlinkFirebaseSub = async (providerId: 'google.com' | 'password') => {
     if (isEmailUnverified) { setErrorMsg(unverifiedGuardMsg); return; }
     if (!signedInFbUser) return;
-    const label = providerId === 'google.com' ? 'Google' : 'Apple';
+    const label = providerId === 'google.com' ? 'Google' : (id ? 'Email & Kata Sandi' : 'Email & Password');
     if (!window.confirm(id ? `Putuskan tautan ${label} dari akun ini?` : `Disconnect ${label} from this account?`)) return;
     setBusy(true); setErrorMsg(''); setStatusMsg('');
     try {
@@ -315,7 +349,7 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
         </div>
         <div className="provider-actions">
           {!hasGoogle && (!fbLinked || signedInFbUser) ? (
-            <button className="btn btn-secondary" type="button" disabled={busy || isEmailUnverified} onClick={() => void startOAuthLink('google')}>
+            <button className="btn btn-secondary" type="button" disabled={busy || isEmailUnverified} onClick={() => void startGoogleLink()}>
               {id ? 'Hubungkan' : 'Connect'}
             </button>
           ) : hasGoogle && signedInFbUser && fbSubProviderCount > 1 ? (
@@ -336,52 +370,70 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
 
       <div className="provider-row">
         <div className="provider-meta">
-          <strong>Apple</strong>
+          <strong>{id ? 'Email & Kata Sandi' : 'Email & Password'}</strong>
           <small className="muted">
-            {hasApple
+            {hasPassword
               ? (emailDisplay ?? (id ? 'Terhubung' : 'Connected'))
               : (id ? 'Belum terhubung' : 'Not connected')}
           </small>
         </div>
         <div className="provider-actions">
-          {!hasApple && (!fbLinked || signedInFbUser) ? (
-            <button className="btn btn-secondary" type="button" disabled={busy || isEmailUnverified} onClick={() => void startOAuthLink('apple')}>
-              {id ? 'Hubungkan' : 'Connect'}
+          {!hasPassword && signedInFbUser ? (
+            <button
+              className="btn btn-secondary"
+              type="button"
+              disabled={busy || isEmailUnverified}
+              onClick={() => {
+                setLinkEmail(signedInFbUser.email ?? '');
+                setShowEmailLinkForm((prev) => !prev);
+                setErrorMsg('');
+              }}
+            >
+              {showEmailLinkForm ? (id ? 'Batal' : 'Cancel') : (id ? 'Hubungkan' : 'Connect')}
             </button>
-          ) : hasApple && signedInFbUser && fbSubProviderCount > 1 ? (
-            <button className="btn btn-danger-outline" type="button" disabled={busy || isEmailUnverified} onClick={() => void handleUnlinkFirebaseSub('apple.com')}>
+          ) : hasPassword && signedInFbUser && fbSubProviderCount > 1 ? (
+            <button className="btn btn-danger-outline" type="button" disabled={busy || isEmailUnverified} onClick={() => void handleUnlinkFirebaseSub('password')}>
               {id ? 'Putuskan' : 'Disconnect'}
             </button>
-          ) : hasApple && links.canUnlinkFirebase ? (
+          ) : hasPassword && links.canUnlinkFirebase ? (
             <button className="btn btn-danger-outline" type="button" disabled={busy || isEmailUnverified} onClick={() => void handleUnlinkBackendProvider('firebase')}>
               {id ? 'Putuskan' : 'Disconnect'}
             </button>
-          ) : hasApple ? (
+          ) : hasPassword ? (
             <span className="meal-badge">{id ? 'Terhubung' : 'Connected'}</span>
           ) : (
             <span className="section-meta">{id ? 'Masuk lewat Web untuk tambah' : 'Sign in on Web to add'}</span>
           )}
         </div>
       </div>
-
-      {hasPassword && (
-        <div className="provider-row">
-          <div className="provider-meta">
-            <strong>{id ? 'Email & Kata Sandi' : 'Email & Password'}</strong>
-            <small className="muted">{emailDisplay ?? (id ? 'Terhubung' : 'Connected')}</small>
-          </div>
-          <div className="provider-actions">
-            {links.canUnlinkFirebase ? (
-              <button className="btn btn-danger-outline" type="button" disabled={busy || isEmailUnverified} onClick={() => void handleUnlinkBackendProvider('firebase')}>
-                {id ? 'Putuskan' : 'Disconnect'}
-              </button>
-            ) : (
-              <span className="meal-badge">{id ? 'Terhubung' : 'Connected'}</span>
-            )}
-          </div>
-        </div>
-      )}
     </div>
+
+    {showEmailLinkForm && !hasPassword && signedInFbUser && (
+      <div className="local-draft" style={{ marginTop: 12 }}>
+        <label style={{ display: 'block', marginBottom: 8 }}>
+          Email
+          <input
+            type="email"
+            value={linkEmail}
+            onChange={(e) => setLinkEmail(e.target.value)}
+            placeholder="you@example.com"
+            style={{ width: '100%', fontSize: 16 }}
+          />
+        </label>
+        <label style={{ display: 'block', marginBottom: 10 }}>
+          {id ? 'Kata sandi baru (min. 6 karakter)' : 'New password (min. 6 chars)'}
+          <input
+            type="password"
+            value={linkPassword}
+            onChange={(e) => setLinkPassword(e.target.value)}
+            style={{ width: '100%', fontSize: 16 }}
+          />
+        </label>
+        <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void handleLinkEmailPassword()}>
+          {id ? 'Simpan email & sandi' : 'Link email & password'}
+        </button>
+      </div>
+    )}
 
     {challenge && !preview && (
       <div className="local-draft">

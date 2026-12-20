@@ -14,6 +14,7 @@ import {
   getEffectiveAccessMode,
   grantUserAccess,
   isAdminUser,
+  isDirectAccountId,
   isDisposableEmail,
   normalizeUsername,
   revokeUserAccess,
@@ -84,7 +85,7 @@ import {
 } from '../services/accountLink.js';
 import { verifyTelegramInitData } from '../services/telegramAuth.js';
 import { TELEGRAM_BROWSER_COOKIE, telegramBrowserTokenHash } from '../services/telegramBrowserLogin.js';
-import { isKalreBrowserOrigin, registerTelegramBrowserLogin } from './telegramBrowserLogin.js';
+import { buildAllowedBrowserOrigins, isKalreBrowserOrigin, registerTelegramBrowserLogin } from './telegramBrowserLogin.js';
 import { t } from '../i18n/index.js';
 import { apiFeedbackBody, type ApiFeedbackCode } from '../i18n/apiFeedback.js';
 import type { MidtransSandbox } from '../services/midtransSandbox.js';
@@ -303,26 +304,22 @@ function normalizeCorsOrigin(raw: string | undefined): string | null {
   return trimmed.replace(/\/+$/, '');
 }
 
+class EmailVerificationRequiredError extends Error {
+  constructor() {
+    super('Verify your email first.');
+    this.name = 'EmailVerificationRequiredError';
+  }
+}
+
 export function createApiApp(options: ApiServerOptions): Express {
   const adminIds = options.adminIds ?? [];
   const defaultAccessMode: AccessMode = options.defaultAccessMode ?? 'open';
   const isProduction = options.nodeEnv === 'production';
 
-  const allowedOrigins = new Set<string>([
-    'https://kalre.web.app',
-    'https://kalre.firebaseapp.com',
-    'capacitor://localhost',
-    'https://localhost',
-    'http://localhost'
-  ]);
-  for (const candidate of [
-    KALRE_WEBAPP_URL,
+  const allowedOrigins = buildAllowedBrowserOrigins([
     process.env.KALRE_WEBAPP_URL,
     ...(process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',') : [])
-  ]) {
-    const normalized = normalizeCorsOrigin(candidate);
-    if (normalized) allowedOrigins.add(normalized);
-  }
+  ]);
 
   const app = express();
   app.use(cors({
@@ -348,7 +345,7 @@ export function createApiApp(options: ApiServerOptions): Express {
     next();
   });
 
-  registerTelegramBrowserLogin(app, options.repo, options.botToken, options.nodeEnv === 'production');
+  registerTelegramBrowserLogin(app, options.repo, options.botToken, options.nodeEnv === 'production', allowedOrigins);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'kalre-api' });
@@ -392,7 +389,7 @@ export function createApiApp(options: ApiServerOptions): Express {
 
     const telegramSessionKey = telegramBrowserTokenHash(req.header('Cookie'));
     if (telegramSessionKey) {
-      if (req.method !== 'GET' && req.method !== 'HEAD' && !isKalreBrowserOrigin(req, options.nodeEnv === 'production')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && !isKalreBrowserOrigin(req, options.nodeEnv === 'production', allowedOrigins)) {
         res.status(403).json({ error: 'Open the Kalre website to make changes.', code: 'TELEGRAM_ORIGIN_REQUIRED' });
         return;
       }
@@ -437,7 +434,7 @@ export function createApiApp(options: ApiServerOptions): Express {
   const visitInput = z.object({ id: visitId, ref: z.enum(['direct', ...shareExamples]) }).strict();
   const visitorLimits = new Map<string, { minute: number; count: number }>();
   app.post('/api/growth/visits', async (req, res) => {
-    if (!isKalreBrowserOrigin(req, options.nodeEnv === 'production')) { res.sendStatus(403); return; }
+    if (!isKalreBrowserOrigin(req, options.nodeEnv === 'production', allowedOrigins)) { res.sendStatus(403); return; }
     const input = visitInput.safeParse(req.body);
     if (!input.success) { res.sendStatus(422); return; }
     const minute = Math.floor(Date.now() / 60_000);
@@ -641,14 +638,14 @@ export function createApiApp(options: ApiServerOptions): Express {
   });
 
   app.get('/api/billing/plans', (req: Request, res: Response) => {
-    const queryCountry = typeof req.query.country === 'string' ? req.query.country : undefined;
     const headerCountry = typeof req.headers['cf-ipcountry'] === 'string'
       ? req.headers['cf-ipcountry']
       : typeof req.headers['x-appengine-country'] === 'string'
         ? req.headers['x-appengine-country']
         : undefined;
+    const queryCountry = !isProduction && typeof req.query.country === 'string' ? req.query.country : undefined;
     const tz = typeof req.query.timezone === 'string' ? req.query.timezone : undefined;
-    res.json(resolvePppCatalog(queryCountry ?? headerCountry, tz));
+    res.json(resolvePppCatalog(headerCountry ?? queryCountry, tz));
   });
 
   app.get('/api/billing', requireAuth, async (req: AuthedRequest, res) => {
@@ -656,13 +653,12 @@ export function createApiApp(options: ApiServerOptions): Express {
       const user = await resolveUser(req);
       if (!user || user.onboardingStep !== 'done') { res.sendStatus(404); return; }
       const account = user.telegramId.startsWith('web_') ? 'email' : 'telegram';
-      const country = typeof req.query.country === 'string'
-        ? req.query.country
-        : typeof req.headers['cf-ipcountry'] === 'string'
-          ? req.headers['cf-ipcountry']
-          : typeof req.headers['x-appengine-country'] === 'string'
-            ? req.headers['x-appengine-country']
-            : undefined;
+      const headerCountry = typeof req.headers['cf-ipcountry'] === 'string'
+        ? req.headers['cf-ipcountry']
+        : typeof req.headers['x-appengine-country'] === 'string'
+          ? req.headers['x-appengine-country']
+          : undefined;
+      const country = headerCountry ?? (!isProduction && typeof req.query.country === 'string' ? req.query.country : undefined);
       const [access, payments, iapReceipts] = await Promise.all([
         checkUserAccess({
           repo: options.repo,
@@ -1229,6 +1225,10 @@ export function createApiApp(options: ApiServerOptions): Express {
     });
   };
 
+  const sendEmailVerificationRequired = (res: Response) => {
+    res.status(403).json({ error: 'Verify your email first.', code: 'EMAIL_VERIFICATION_REQUIRED' });
+  };
+
   const runWebAi = async <T>(
     req: AuthedRequest,
     access: AccessCheckResult,
@@ -1248,10 +1248,15 @@ export function createApiApp(options: ApiServerOptions): Express {
         entitlement: access.isAdmin ? 'admin' : access.record?.source === 'trial' ? 'trial' : 'paid',
         checkedFeatures: new Set<AiFeature>(),
         onModelInvoke: () => { invoked = true; },
-        checkQuota: (feature) => hold ??= options.repo.consumeAiQuota(userId, (current) =>
-          reserveAiCheck(current, { userId, feature, language: user?.language ?? 'id', isAdmin: access.isAdmin,
-            accessRecord: access.record, timezone: user?.timezone }, key, key, new Date())
-        ).then(() => { reserved = true; })
+        checkQuota: (feature) => {
+          if (req.authProvider === 'firebase' && !req.emailVerified) {
+            return Promise.reject(new EmailVerificationRequiredError());
+          }
+          return hold ??= options.repo.consumeAiQuota(userId, (current) =>
+            reserveAiCheck(current, { userId, feature, language: user?.language ?? 'id', isAdmin: access.isAdmin,
+              accessRecord: access.record, timezone: user?.timezone }, key, key, new Date())
+          ).then(() => { reserved = true; });
+        }
       }, fn);
       completedOk = (req.res?.statusCode ?? 200) < 400;
       return value;
@@ -1264,6 +1269,7 @@ export function createApiApp(options: ApiServerOptions): Express {
   };
 
   function sendApiFailure(req: AuthedRequest, res: Response, error: unknown, code: ApiFeedbackCode, status = 500) {
+    if (error instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
     if (error instanceof EvidenceInputError) { res.status(422).json({ error: error.message }); return; }
     res.status(status).json(apiFeedbackBody(code, req.profile?.language ?? 'id'));
   }
@@ -1575,7 +1581,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       options.repo.listFoodLogsByDateRange(user.telegramId, date, date),
       options.repo.listDiaryDays(user.telegramId, date, date)
     ]);
-    const dayStatus = diaryDay(date, coverage);
+    const dayStatus = diaryDay(date, coverage, logs, user.targets?.calories);
     const progress = (dayStatus.status === 'complete' || logs.length > 0)
       ? intakeProgress(sumMacros(logs), user.targets)
       : null;
@@ -1927,6 +1933,11 @@ export function createApiApp(options: ApiServerOptions): Express {
       dateKey: diaryDate, requestId: z.string().regex(/^[a-zA-Z0-9_-]{1,45}$/), mealType: mealSlot.optional()
     }).safeParse(req.body);
     if (!input.success) { res.sendStatus(422); return; }
+    const today = getLocalDateKey(new Date(), user.timezone || DEFAULT_TIMEZONE);
+    if (!dateForPlannedEntry(input.data.dateKey, shiftDateKey(today, 1))) {
+      res.status(422).json({ error: t(user.language, 'invalidPlanDate') });
+      return;
+    }
     const log = await options.repo.repeatMeal(user.telegramId, input.data);
     if (!log) { res.sendStatus(404); return; }
     res.json(log);
@@ -1977,7 +1988,7 @@ export function createApiApp(options: ApiServerOptions): Express {
     }
   });
 
-  app.post('/api/consult', requireAuth, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/consult', requireAuth, requireVerifiedEmail, async (req: AuthedRequest, res: Response) => {
     try {
       const access = await verifyUserAccessOr403(req, res);
       if (!access) return;
@@ -1988,13 +1999,14 @@ export function createApiApp(options: ApiServerOptions): Express {
       const answer = await runWebAi(req, access, user, () => consultOnNutrition(options.repo, options.gemini, user, question.data));
       res.json({ answer });
     } catch (error) {
+      if (error instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (error instanceof AiQuotaExceededError) { sendQuotaExceeded(res, error); return; }
       console.error('[Kalre] Web consultation failed:', error);
       res.status(500).json({ error: 'Kalre could not answer. Try again.' });
     }
   });
 
-  app.post(['/api/logs/photo', '/api/logs/photo/auto'], requireAuth, async (req: AuthedRequest, res: Response) => {
+  app.post(['/api/logs/photo', '/api/logs/photo/auto'], requireAuth, requireVerifiedEmail, async (req: AuthedRequest, res: Response) => {
     try {
       const access = await verifyUserAccessOr403(req, res);
       if (!access) return;
@@ -2294,8 +2306,11 @@ export function createApiApp(options: ApiServerOptions): Express {
         draftOwner?: unknown;
         reference?: unknown;
       };
-      const dateKey =
-        rawDateKey && /^\d{4}-\d{2}-\d{2}$/.test(rawDateKey) ? rawDateKey : parts.dateKey;
+      const dateKey = dateForPlannedEntry(rawDateKey, parts.dateKey);
+      if (!dateKey) {
+        res.status(400).json({ error: t(user.language, 'invalidPlanDate') });
+        return;
+      }
 
       if (planned !== undefined) {
         const selection = plannedEntry.safeParse(planned);
@@ -2415,7 +2430,7 @@ export function createApiApp(options: ApiServerOptions): Express {
 
       const parsed = z.object({
         code: z.string().trim().min(1).max(64),
-        servings: z.number().finite().positive().max(20).optional(),
+        servings: z.number().finite().positive().max(100).optional(),
         grams: z.number().finite().positive().max(3000).optional(),
         mealType: mealSlot.optional(),
         dateKey: z.string().optional(),
@@ -2601,6 +2616,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       if (!updated) { res.status(409).json(diaryEditConflict(user.language)); return; }
       res.json(updated);
     } catch (err) {
+      if (err instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (err instanceof AiQuotaExceededError) { sendQuotaExceeded(res, err); return; }
       if (err instanceof EvidenceInputError) { res.status(422).json({ error: err.message }); return; }
       console.error('[Kalre] Update food log failed:', err);
@@ -2941,6 +2957,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       if (!updated) { res.status(409).json(diaryEditConflict(user.language)); return; }
       res.json(updated);
     } catch (err) {
+      if (err instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (err instanceof AiQuotaExceededError) { sendQuotaExceeded(res, err); return; }
       if (err instanceof EvidenceInputError) { res.status(422).json({ error: err.message }); return; }
       console.error('[Kalre] Update activity failed:', err);
@@ -3649,10 +3666,15 @@ export function createApiApp(options: ApiServerOptions): Express {
       const today = getLocalDateKey(new Date());
       const since = shiftDateKey(today, -59);
       const [users, payments] = await Promise.all([options.repo.listAllUsers(100), options.repo.listPayments(300)]);
-      const cohort = users.filter((user) => user.onboardingStep === 'done' && user.createdAt?.slice(0, 10) >= since);
+      const isoToLocalDateKey = (iso?: string) => {
+        if (!iso) return '';
+        const dt = new Date(iso);
+        return Number.isFinite(dt.getTime()) ? getLocalDateKey(dt) : iso.slice(0, 10);
+      };
+      const cohort = users.filter((user) => user.onboardingStep === 'done' && isoToLocalDateKey(user.createdAt) >= since);
       const days = await Promise.all(cohort.map((user) => options.repo.listMealCheckDays(user.telegramId, since)));
       const buyers = new Map<string, number>();
-      for (const payment of payments) if (payment.createdAt.slice(0, 10) >= since) {
+      for (const payment of payments) if (isoToLocalDateKey(payment.createdAt) >= since) {
         buyers.set(payment.telegramId, (buyers.get(payment.telegramId) ?? 0) + 1);
       }
       res.json({ profiles: cohort.length, triedCheck: days.filter((dates) => dates.length > 0).length,
@@ -3769,11 +3791,11 @@ export function createApiApp(options: ApiServerOptions): Express {
       }
 
       const { identifier: raw, days, note } = parsed.data;
-      const isNumeric = /^\d+$/.test(raw);
+      const isAccountId = isDirectAccountId(raw);
       const granted = await grantUserAccess({
         repo: options.repo,
-        telegramId: isNumeric ? raw : undefined,
-        username: isNumeric ? undefined : raw,
+        telegramId: isAccountId ? raw : undefined,
+        username: isAccountId ? undefined : raw,
         days: days === undefined ? 30 : days,
         source: 'manual',
         note

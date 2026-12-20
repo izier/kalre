@@ -82,8 +82,9 @@ export function effectiveGoal(weightKg: number, heightCm: number, goal: GoalType
   return goal;
 }
 
-function startingGainCalories(tdee: number): number {
-  return Math.round(tdee * 1.05);
+function startingGainCalories(tdee: number, pace: import('../types/domain.js').GoalPace = 'moderate'): number {
+  const multiplier = pace === 'gentle' ? 1.03 : pace === 'faster' ? 1.08 : 1.05;
+  return Math.round(tdee * multiplier);
 }
 
 export function boundGainCalories(tdee: number, calories: number): number {
@@ -159,7 +160,7 @@ export function weighInProfileUpdate(user: UserProfile, log: WeightLog) {
   // A gain review can adjust the starting surplus. Carry that adjustment to the new maintenance estimate.
   if (currentGoal === 'gain' && previousGoal === 'gain' && previous?.method === 'eer-2023' &&
       previous.tdee > 0 && boundGainCalories(previous.tdee, previous.calories) === previous.calories) {
-    const adjustment = previous.calories - startingGainCalories(previous.tdee);
+    const adjustment = previous.calories - startingGainCalories(previous.tdee, profile.goalPace);
     targets = targetsForCalories(targets.bmr, targets.tdee, weightKg, boundGainCalories(targets.tdee, targets.calories + adjustment), 'gain');
   }
 

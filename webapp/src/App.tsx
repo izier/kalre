@@ -426,7 +426,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
         </StatusBanner>
       )}
 
-      <main className="dashboard-main">
+      <main id="kalre-main-content" tabIndex={-1} className="dashboard-main">
         <Suspense fallback={<DailyLoadingSkeleton label={txt.loading} withHeader />}>
           {!data && !error && <DailyLoadingSkeleton label={txt.loading} withHeader />}
           {(accessExpired && !expiredAccount || tab === 'settings' && (!accessExpired || expiredAccount) || data && !accessExpired) && (

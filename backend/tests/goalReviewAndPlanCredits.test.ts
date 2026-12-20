@@ -93,6 +93,33 @@ describe('goal direction, review coverage, and plan credits', () => {
     expect(updated.nextWeekFocus).toContain('incomplete days');
   });
 
+  it('recognizes inferred complete days (>=2 confirmed meals) in weekly review without manual diaryDays docs', async () => {
+    const { api, auth, owner, repo, gemini } = await setup();
+    const today = (await api.get('/api/dashboard').set(auth).expect(200)).body.todayKey;
+    for (let ago = 0; ago < 5; ago++) {
+      const dateKey = shiftDateKey(today, -ago);
+      for (const mealType of ['lunch', 'dinner'] as const) {
+        await repo.createFoodLog(owner, {
+          telegramId: owner, dateKey, loggedAt: new Date().toISOString(), source: 'text', rawInput: '',
+          mealType, status: 'confirmed', multiplier: 1, items: [],
+          totals: { calories: 600, proteinG: 30, carbsG: 60, fatG: 20, fiberG: 6 }
+        });
+      }
+    }
+    const model = vi.spyOn(gemini, 'generateWeeklyCoachingInsight').mockResolvedValueOnce({
+      method: 'ai-coaching-v3',
+      summary: 'Strong 5-day consistency',
+      highlights: [],
+      improvements: ['Keep protein steady'],
+      nextWeekFocus: 'Maintain habit'
+    });
+    const review = (await api.post('/api/reviews/generate').set(auth).expect(201)).body;
+    expect(review.completeMealDays).toBe(5);
+    expect(review.coverage.complete).toBe(5);
+    expect(review.summaryMethod).toBe('ai-coaching-v3');
+    expect(model).toHaveBeenCalledTimes(1);
+  });
+
   it('holds the last credit, releases failure, and atomically replays success once', async () => {
     const { api, auth, owner, repo, gemini } = await setup();
     await repo.consumeAiQuota(owner, (current) => ({ ...rollQuotaWindows(current, owner, new Date()), trialUsed: 14 }));

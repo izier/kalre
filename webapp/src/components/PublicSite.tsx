@@ -1,26 +1,16 @@
 import { Compass } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import '../styles/landing.css';
-import type { Language } from '../i18n/translations';
 import { siteText } from '../i18n/site';
-import {
-  CapabilitiesLedger,
-  FaqSection,
-  LandingHero,
-  MealComparatorSection,
-  MethodsAndBetaSection
-} from './LandingShowcase';
+import { InteractiveLandingDemo } from './LandingShowcase';
 import { ensureGrowthVisit, observeGrowthVisit } from '../utils/growth';
 import { botUrl, signupUrl } from '../utils/botLink';
+import { onSpaLinkClick } from '../utils/spaNav';
 import { Footer, SiteHeader, useSiteLanguage } from './SiteShell';
 import { classifyPublicRoute, type PublicRoute } from '../utils/publicRoute';
 import { EmptyStateView, LinkButton, SurfaceCard } from './ui';
 
 export { classifyPublicRoute, type PublicRoute };
-
-export function Pricing({ lang, showTrial = true }: { lang: Language; showTrial?: boolean }) {
-  return <MethodsAndBetaSection lang={lang} signupUrl={signupUrl} telegramLink={botUrl} showTrial={showTrial} />;
-}
 
 export function PublicSite() {
   const [lang, toggleLanguage] = useSiteLanguage();
@@ -62,10 +52,10 @@ export function PublicSite() {
             subtitle={txt.notFoundBody}
             action={
               <div className="not-found-actions">
-                <LinkButton variant="primary" href="/landing">
+                <LinkButton variant="primary" href="/landing" onClick={onSpaLinkClick('/landing')}>
                   {txt.notFoundHome}
                 </LinkButton>
-                <LinkButton variant="secondary" href="/app">
+                <LinkButton variant="secondary" href="/app" onClick={onSpaLinkClick('/app')}>
                   {txt.notFoundOpenApp}
                 </LinkButton>
               </div>
@@ -80,13 +70,13 @@ export function PublicSite() {
               <>
                 <p>
                   {id
-                    ? 'Masuk ke Kalre dengan email atau akun Telegram. Kalre memakai identitas Telegram yang sama saat kamu masuk lewat kode QR atau bot. Profil, catatan makanan, aktivitas, berat badan, dan percakapan dipakai untuk menjalankan fitur Kalre.'
-                    : 'Sign in to Kalre with email or your Telegram account. Kalre uses the same Telegram identity when you sign in by QR code or use the bot. Your profile, meals, activity, weigh-ins, and conversations are used to run Kalre.'}
+                    ? 'Masuk ke Kalre dengan email atau akun Telegram. Profil, catatan makanan, aktivitas, berat badan, dan percakapan dipakai untuk menjalankan fitur Kalre.'
+                    : 'Sign in to Kalre with email or your Telegram account. Your profile, meals, activity, weigh-ins, and conversations are used solely to run Kalre.'}
                 </p>
                 <p>
                   {id
-                    ? 'Firebase menangani akun dan penyimpanan Kalre. Teks dan foto yang kamu kirim diproses secara otomatis untuk analisis nutrisi. Jangan masukkan catatan medis atau data pribadi orang lain.'
-                    : 'Firebase handles Kalre accounts and storage. Text and photos you submit are processed automatically for nutrition analysis. Keep medical records and other people’s personal information out of your logs.'}
+                    ? 'Firebase menangani akun dan penyimpanan Kalre. Teks dan foto yang kamu kirim diproses secara otomatis untuk analisis nutrisi.'
+                    : 'Firebase handles Kalre accounts and storage. Text and photos you submit are processed automatically for nutrition analysis.'}
                 </p>
                 <p>
                   {id
@@ -98,28 +88,24 @@ export function PublicSite() {
               <>
                 <p>
                   {id
-                    ? 'Kalre adalah layanan pencatatan makanan, aktivitas, dan berat badan untuk pengguna berusia 19 tahun ke atas. Estimasi nutrisi dan konsultasi bersifat edukatif. Untuk diagnosis atau penanganan medis, hubungi tenaga kesehatan.'
-                    : 'Kalre is a food, activity, and weight tracking service for adults aged 19 and over. Nutrition estimates and Q&A are educational. For diagnosis or treatment, consult a healthcare professional.'}
+                    ? 'Kalre adalah layanan pencatatan makanan, aktivitas, dan berat badan untuk pengguna berusia 19 tahun ke atas. Estimasi nutrisi dan konsultasi bersifat edukatif.'
+                    : 'Kalre is a food, activity, and weight tracking service for adults aged 19 and over. Nutrition estimates and Q&A are educational.'}
                 </p>
                 <p>
                   {id
-                    ? 'Uji coba beta berlangsung 7 hari dengan 15 cek & pindai otomatis serta catat ulang cepat tanpa batas, tanpa kartu kredit dan tanpa tagihan otomatis. Setelahnya, fitur memerlukan akses aktif atau perpanjangan opsional satu kali lewat Telegram Stars.'
-                    : 'The beta trial lasts 7 days with 15 automated checks & scans plus unlimited quick repeat logging, with no credit card and no automatic charges. Continued access is optional via one-time Telegram Stars.'}
+                    ? 'Uji coba beta berlangsung 7 hari tanpa kartu kredit dan tanpa tagihan otomatis. Perpanjangan opsional tersedia satu kali lewat Telegram Stars.'
+                    : 'The beta trial lasts 7 days with no credit card and no automatic charges. Continued access is optional via one-time Telegram Stars.'}
                 </p>
               </>
             )}
           </SurfaceCard>
         </main>
       ) : (
-        <main className="lk-main">
-          <LandingHero lang={lang} signupUrl={signupUrl} telegramLink={telegramLink} />
-          <CapabilitiesLedger lang={lang} />
-          <MealComparatorSection lang={lang} signupUrl={signupUrl} />
-          <MethodsAndBetaSection lang={lang} signupUrl={signupUrl} telegramLink={telegramLink} />
-          <FaqSection lang={lang} />
+        <main className="lk3-main">
+          <InteractiveLandingDemo lang={lang} signupUrl={signupUrl} telegramLink={telegramLink} />
         </main>
       )}
-      <Footer lang={lang} />
+      {!landing && <Footer lang={lang} />}
     </div>
   );
 }

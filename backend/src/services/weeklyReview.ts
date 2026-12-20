@@ -2,7 +2,7 @@ import type { KalreRepository } from '../db/repository.js';
 import { createHash } from 'node:crypto';
 import type { ActivityLog, DiaryDay, FoodLog, UserProfile, WeeklyReview, WeeklyStats, WeightLog } from '../types/domain.js';
 import { weightTrend } from './coaching.js';
-import { reviewCoverage } from './diary.js';
+import { diaryDay, reviewCoverage } from './diary.js';
 import { buildWarmWeeklyCoachingFallback, type GeminiService } from './gemini.js';
 import { computeWeeklyStats, DEFAULT_DAILY_TARGETS, DEFAULT_TIMEZONE, getLocalDateKey, isWeeklyReviewStale, shiftDateKey } from './nutrition.js';
 
@@ -17,8 +17,11 @@ function safeLocalDateKey(now: Date, timezone?: string): string {
   }
 }
 
-function completeMealBasis(diary: DiaryDay[], logs: FoodLog[], start: string, end: string) {
-  const complete = new Set(diary.filter((day) => day.status === 'complete').map((day) => day.dateKey));
+function completeMealBasis(diary: DiaryDay[], logs: FoodLog[], start: string, end: string, targetCalories: number) {
+  const complete = new Set<string>();
+  for (let date = start; date <= end; date = shiftDateKey(date, 1)) {
+    if (diaryDay(date, diary, logs, targetCalories).status === 'complete') complete.add(date);
+  }
   const entries = logs.filter((log) => log.status === 'confirmed' && log.dateKey >= start && log.dateKey <= end && complete.has(log.dateKey));
   const days = new Set(entries.map((log) => log.dateKey)).size;
   const basis = createHash('sha256').update(JSON.stringify(entries.map((log) =>
@@ -46,7 +49,7 @@ export function presentWeeklyReview(review: WeeklyReview, user: UserProfile, dia
   const { weekStart, weekEnd } = review;
   const targets = user.targets ?? DEFAULT_DAILY_TARGETS;
   const { coverage } = reviewCoverage(diary, weekStart, weekEnd, logs, targets.calories);
-  const complete = completeMealBasis(diary, logs, weekStart, weekEnd);
+  const complete = completeMealBasis(diary, logs, weekStart, weekEnd, targets.calories);
   const isStale = review.adviceBasis !== complete.basis || review.language !== user.language ||
     isWeeklyReviewStale(review, logs, weights, targets, activities);
   const trend = weightTrend(weights, weekEnd);
@@ -76,7 +79,7 @@ export async function generateAndSaveWeeklyReview(
   const existing = existingReviews.find((review) => review.id === weekEnd);
   const trend = weightTrend(weights, weekEnd);
   const coverage = reviewCoverage(diary, weekStart, weekEnd, logs, targets.calories);
-  const complete = completeMealBasis(diary, logs, weekStart, weekEnd);
+  const complete = completeMealBasis(diary, logs, weekStart, weekEnd, targets.calories);
   const cachedMethodOk =
     existing?.summaryMethod === 'ai-coaching-v3' ||
     existing?.summaryMethod === 'observed-v2';

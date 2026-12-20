@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { api, type ComponentSelection, type DiaryDay, type FoodLog, type MealChoices, type SavedMeal } from '../api/client';
 import type { RepeatMealRequest } from '../../../backend/src/types/domain';
 import { foodPortionLabel } from '../../../backend/src/services/foodComponents';
 import { ComponentEditor } from './ComponentEditor';
+import { BottomSheetModal, Button, GroupedSection } from './ui';
 import { uiText, type Language } from '../i18n/translations';
 import { formatShortDate, shiftDateKey } from '../utils/dateFormat';
 import { repeatMealChoices } from '../utils/repeatMealChoices';
@@ -91,7 +92,12 @@ export function DiaryStatus({ day, lang, logged, targetCalories = 2000, onRefres
 
   return <div className={compact ? undefined : 'diary-status'}>
     {trigger}
-    {editing && <MealDialog title={id ? 'Kelengkapan catatan' : 'Day coverage'} busy={busy} onClose={() => setEditing(false)}>
+    <BottomSheetModal
+      open={editing}
+      onClose={() => { if (!busy) setEditing(false); }}
+      title={id ? 'Kelengkapan catatan' : 'Day coverage'}
+      closeLabel={id ? 'Tutup' : 'Close'}
+    >
       <div className="meal-tools-form">
         <div className="pref-group">
           <span className="pref-label">{id ? 'Status hari ini' : 'Day status'}</span>
@@ -110,21 +116,59 @@ export function DiaryStatus({ day, lang, logged, targetCalories = 2000, onRefres
             ))}
           </div>
         </div>
-        <fieldset><legend>{id ? 'Waktu makan yang dilewati' : 'Skipped meals'}</legend>
-          {mealTypes.map((slot) => <label key={slot} className="diary-checkbox">
-            <input type="checkbox" checked={value.skipped.includes(slot)} disabled={busy || (logged.some((log) => log.mealType === slot) && !value.skipped.includes(slot))}
-              onChange={(e) => setValue({ ...value, skipped: e.target.checked ? [...value.skipped, slot] : value.skipped.filter((entry) => entry !== slot) })} />
-            {mealLabel(lang, slot)}
-          </label>)}
-        </fieldset>
+        <GroupedSection title={id ? 'Waktu makan yang dilewati' : 'Skipped meals'}>
+          {mealTypes.map((slot) => {
+            const checked = value.skipped.includes(slot);
+            const hasLogged = logged.some((log) => log.mealType === slot) && !checked;
+            return (
+              <button
+                key={slot}
+                type="button"
+                className="ds-list-row"
+                role="checkbox"
+                aria-checked={checked}
+                disabled={busy || hasLogged}
+                onClick={() => setValue({
+                  ...value,
+                  skipped: checked
+                    ? value.skipped.filter((entry) => entry !== slot)
+                    : [...value.skipped, slot]
+                })}
+              >
+                <span className="ds-list-row-main">
+                  <span className="ds-list-row-title">{mealLabel(lang, slot)}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 999,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: checked ? '1px solid var(--brand-orange)' : '1px solid var(--control-border)',
+                    background: checked ? 'var(--brand-orange)' : 'var(--surface-muted)',
+                    color: 'var(--on-brand)'
+                  }}
+                >
+                  {checked && <Check size={13} strokeWidth={3} />}
+                </span>
+              </button>
+            );
+          })}
+        </GroupedSection>
       </div>
       {error && <p role="alert" className="error-banner">{error}</p>}
-      <div className="meal-tools-actions"><button className="btn btn-primary" type="button" disabled={busy} onClick={() => void save()}>
-        {busy ? (id ? 'Menyimpan…' : 'Saving…') : (id ? 'Simpan' : 'Save')}
-      </button><button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setEditing(false)}>
-        {id ? 'Batal' : 'Cancel'}
-      </button></div>
-    </MealDialog>}
+      <div className="meal-tools-actions">
+        <Button variant="primary" disabled={busy} onClick={() => void save()}>
+          {busy ? (id ? 'Menyimpan…' : 'Saving…') : (id ? 'Simpan' : 'Save')}
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
+          {id ? 'Batal' : 'Cancel'}
+        </Button>
+      </div>
+    </BottomSheetModal>
   </div>;
 }
 
