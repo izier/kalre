@@ -144,7 +144,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
           const isOAuth = Boolean(
             fbUser?.providerData.some((p) => p.providerId === 'google.com' || p.providerId === 'apple.com')
           );
-          if (fbUser && !fbUser.emailVerified && !isOAuth) {
+          if (fbUser && !fbUser.isAnonymous && !fbUser.emailVerified && !isOAuth) {
             setUnverifiedEmail(fbUser.email ?? '');
           } else {
             setUnverifiedEmail(null);

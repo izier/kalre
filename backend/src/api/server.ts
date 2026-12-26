@@ -2468,7 +2468,17 @@ export function createApiApp(options: ApiServerOptions): Express {
         reviews,
         isAdmin: access.isAdmin && !req.isTelegramBrowser,
         accessExpiresAt: access.expiresAt,
-        aiQuota: buildQuotaStatus(quotaRecord, access.record, access.isAdmin, new Date(), tz)
+        aiQuota: isAnonymousGuestIdentity(req.firebaseProvider, user)
+          ? {
+              isTrial: false,
+              isAdmin: false,
+              isGuest: true,
+              guestLimit: GUEST_AI_LIMIT,
+              used: Math.max(0, user.guestAiUsed ?? 0),
+              limit: GUEST_AI_LIMIT,
+              remaining: Math.max(0, GUEST_AI_LIMIT - Math.max(0, user.guestAiUsed ?? 0))
+            }
+          : buildQuotaStatus(quotaRecord, access.record, access.isAdmin, new Date(), tz)
       };
 
       res.json(payload);
