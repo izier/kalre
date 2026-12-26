@@ -1157,6 +1157,144 @@ export class MemoryRepository implements KalreRepository {
     return true;
   }
 
+  private readonly guestDeviceQuotas = new Map<string, { key: string; uses: number; lastUid: string; createdAt: string; updatedAt: string; expiresAt: string }>();
+
+  async consumeGuestDeviceQuota(
+    keys: string[],
+    uid: string,
+    now: Date,
+    limit = 1,
+    ttlDays = 180
+  ): Promise<{ allowed: boolean; blockedKey?: string }> {
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const expiresAt = new Date(nowMs + ttlDays * 86_400_000).toISOString();
+    for (const key of keys) {
+      const rec = this.guestDeviceQuotas.get(key);
+      if (rec && Date.parse(rec.expiresAt) > nowMs && rec.uses >= limit) {
+        return { allowed: false, blockedKey: key };
+      }
+    }
+    for (const key of keys) {
+      const rec = this.guestDeviceQuotas.get(key);
+      const expired = rec ? Date.parse(rec.expiresAt) <= nowMs : true;
+      this.guestDeviceQuotas.set(key, {
+        key,
+        uses: expired ? 1 : (rec?.uses ?? 0) + 1,
+        lastUid: uid,
+        createdAt: expired || !rec ? nowIso : rec.createdAt,
+        updatedAt: nowIso,
+        expiresAt
+      });
+    }
+    return { allowed: true };
+  }
+
+  async releaseGuestDeviceQuota(keys: string[], uid: string, now: Date): Promise<void> {
+    const nowIso = now.toISOString();
+    for (const key of keys) {
+      const rec = this.guestDeviceQuotas.get(key);
+      if (!rec || rec.lastUid !== uid) continue;
+      rec.uses = Math.max(0, rec.uses - 1);
+      rec.updatedAt = nowIso;
+    }
+  }
+
+  async consumeGuestAiUse(userId: string, now: Date, limit = 1): Promise<{ allowed: boolean; used: number }> {
+    const nowIso = now.toISOString();
+    const user = this.users.get(userId);
+    const used = Math.max(0, user?.guestAiUsed ?? 0);
+    if (used >= limit) return { allowed: false, used };
+    const nextUsed = used + 1;
+    if (user) {
+      this.users.set(userId, { ...user, guestAiUsed: nextUsed, lastActiveAt: nowIso, updatedAt: nowIso });
+    } else {
+      this.users.set(userId, {
+        telegramId: userId,
+        language: 'id',
+        timezone: 'Asia/Jakarta',
+        isGuest: true,
+        tier: 'guest',
+        guestAiUsed: nextUsed,
+        lastActiveAt: nowIso,
+        onboardingStep: 'language',
+        chatMode: 'default',
+        reminders: {
+          enabled: false, breakfast: '07:30', lunch: '12:30', dinner: '19:00',
+          eveningCheckin: '21:00', weeklyReviewDay: 0, weeklyReviewTime: '20:00', lastSent: {}
+        },
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+    }
+    return { allowed: true, used: nextUsed };
+  }
+
+  async releaseGuestAiUse(userId: string, now: Date): Promise<void> {
+    const user = this.users.get(userId);
+    if (!user) return;
+    const used = Math.max(0, user.guestAiUsed ?? 0);
+    if (used <= 0) return;
+    this.users.set(userId, { ...user, guestAiUsed: used - 1, updatedAt: now.toISOString() });
+  }
+
+  async touchUserLastActive(userId: string, nowIso: string): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) this.users.set(userId, { ...user, lastActiveAt: nowIso });
+  }
+
+  async listInactiveGuestUsers(cutoffIso: string, limit = 100): Promise<UserProfile[]> {
+    const cutoffMs = Date.parse(cutoffIso);
+    const result: UserProfile[] = [];
+    for (const user of this.users.values()) {
+      if (user.isGuest === true && user.tier !== 'free' && user.tier !== 'paid') {
+        const lastMs = Date.parse(user.lastActiveAt ?? user.updatedAt ?? user.createdAt);
+        if (Number.isFinite(lastMs) && lastMs < cutoffMs) {
+          result.push(structuredClone(user));
+          if (result.length >= limit) break;
+        }
+      }
+    }
+    return result;
+  }
+
+  async mergeGuestAccountData(
+    guestAccountId: string,
+    targetAccountId: string,
+    nowIso: string
+  ): Promise<{ foodLogs: number; activityLogs: number; weightLogs: number; savedMeals: number }> {
+    if (guestAccountId === targetAccountId) {
+      return { foodLogs: 0, activityLogs: 0, weightLogs: 0, savedMeals: 0 };
+    }
+    const mergeMap = <T>(store: Map<string, Map<string, T>>, patch?: (item: T) => T) => {
+      const src = store.get(guestAccountId);
+      if (!src) return 0;
+      const dst = store.get(targetAccountId) ?? new Map<string, T>();
+      let count = 0;
+      for (const [k, v] of src.entries()) {
+        if (dst.has(k)) continue;
+        dst.set(k, patch ? patch(structuredClone(v)) : structuredClone(v));
+        count++;
+      }
+      store.set(targetAccountId, dst);
+      return count;
+    };
+    const foodLogs = mergeMap(this.foodLogs, (l) => ({ ...l, telegramId: targetAccountId }));
+    const activityLogs = mergeMap(this.activityLogs, (a) => ({ ...a, telegramId: targetAccountId }));
+    const weightLogs = mergeMap(this.weightLogs);
+    const savedMeals = mergeMap(this.savedMeals);
+    mergeMap(this.diaryDays);
+    for (const [id, link] of this.accountLinks.entries()) {
+      if (link.accountId === guestAccountId) this.accountLinks.delete(id);
+    }
+    this.aiQuotas.delete(guestAccountId);
+    this.allowedUsers.delete(`id_${guestAccountId}`);
+    const target = this.users.get(targetAccountId);
+    if (target) this.users.set(targetAccountId, { ...target, updatedAt: nowIso, lastActiveAt: nowIso });
+    await this.deleteUser(guestAccountId);
+    return { foodLogs, activityLogs, weightLogs, savedMeals };
+  }
+
   async countAccountData(accountId: string): Promise<{
     foodLogsCount: number;
     activityLogsCount: number;

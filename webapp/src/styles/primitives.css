@@ -718,6 +718,9 @@ button.ds-list-row:hover {
   .ds-sheet-backdrop.is-open .ds-sheet-panel {
     transform: translateY(0) scale(1);
   }
+  .ds-sheet-handle {
+    display: none;
+  }
 }
 
 .ds-sheet-panel:focus:not(:focus-visible) {
@@ -1076,10 +1079,37 @@ button.ds-list-row:hover {
 }
 
 @media (max-width: 640px) {
+  .ds-glass-header-wrap .site-header {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .ds-glass-header-wrap .site-header-actions {
+    gap: 6px;
+    min-width: 0;
+  }
+  .ds-glass-header-wrap .ds-brand-wordmark {
+    font-size: 19px;
+  }
+  .site-nav-signin,
+  .ds-glass-header-wrap .ds-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
   .site-nav-signin {
-    padding: 6px 12px;
-    min-height: 36px;
-    font-size: 13px;
+    padding: 6px 10px;
+    min-height: 34px;
+    font-size: 12.5px;
+  }
+  .ds-glass-header-wrap .ds-btn-sm {
+    padding: 6px 10px;
+    min-height: 34px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 520px) {
+  .ds-glass-header-wrap .site-nav-signin {
+    display: none;
   }
 }
 
@@ -1087,7 +1117,7 @@ button.ds-list-row:hover {
   min-height: calc(100dvh - var(--header-h) - 108px);
   display: grid;
   place-items: center;
-  padding-block: 32px;
+  padding-block: 10px;
 }
 
 .ds-auth-stage .account-main {
@@ -1101,19 +1131,23 @@ button.ds-list-row:hover {
   margin-inline: auto;
 }
 
+.ds-auth-stage .ds-surface-stage.ds-auth-card {
+  padding: 16px 22px;
+}
+
 .ds-auth-card-wide {
   width: min(100%, 640px);
 }
 
 .ds-auth-header {
   display: grid;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 4px;
+  margin-bottom: 10px;
 }
 
 .ds-auth-header h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 800;
   letter-spacing: -0.035em;
   color: var(--text);
@@ -1289,10 +1323,10 @@ button.ds-list-row:hover {
     gap: 6px;
   }
   .ds-glass-header-wrap .ds-brand-wordmark {
-    font-size: 20px;
+    font-size: 18px;
   }
-  .site-nav-signin {
-    padding: 5px 10px;
-    font-size: 12.5px;
+  .ds-glass-header-wrap .ds-btn-sm {
+    padding: 5px 9px;
+    font-size: 12px;
   }
 }

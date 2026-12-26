@@ -1,11 +1,18 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseError } from 'firebase/app';
+import { getToken as getAppCheckToken, initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from 'firebase/app-check';
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  EmailAuthProvider,
   getRedirectResult,
   GoogleAuthProvider,
   initializeAuth,
+  linkWithCredential,
+  linkWithPopup,
   OAuthProvider,
+  signInAnonymously,
+  signInWithCredential,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   type AuthProvider,
@@ -20,6 +27,27 @@ const firebase = initializeApp({
   authDomain: 'kalreapp.firebaseapp.com'
 });
 
+const recaptchaSiteKey = (import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? '').trim();
+let appCheckInstance: AppCheck | null = null;
+if (recaptchaSiteKey && typeof window !== 'undefined') {
+  try {
+    appCheckInstance = initializeAppCheck(firebase, {
+      provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+      isTokenAutoRefreshEnabled: true
+    });
+  } catch { /* non-blocking when unavailable */ }
+}
+
+export async function readAppCheckToken(): Promise<string> {
+  if (!appCheckInstance) return '';
+  try {
+    const result = await getAppCheckToken(appCheckInstance, false);
+    return result.token || '';
+  } catch {
+    return '';
+  }
+}
+
 export const webAuth = initializeAuth(firebase, {
   persistence: browserLocalPersistence,
   popupRedirectResolver: browserPopupRedirectResolver
@@ -28,6 +56,36 @@ export const googleProvider = new GoogleAuthProvider();
 export const appleProvider = new OAuthProvider('apple.com');
 appleProvider.addScope('email');
 appleProvider.addScope('name');
+
+export async function ensureGuestSession(): Promise<UserCredential> {
+  if (webAuth.currentUser) {
+    return { user: webAuth.currentUser } as UserCredential;
+  }
+  return signInAnonymously(webAuth);
+}
+
+export async function linkGoogleAccount(): Promise<UserCredential> {
+  const current = webAuth.currentUser;
+  if (!current) throw new Error('No active session');
+  return linkWithPopup(current, googleProvider);
+}
+
+export async function linkEmailAccount(email: string, password: string): Promise<UserCredential> {
+  const current = webAuth.currentUser;
+  if (!current) throw new Error('No active session');
+  const credential = EmailAuthProvider.credential(email.trim(), password);
+  return linkWithCredential(current, credential);
+}
+
+export async function signInWithExistingGoogleCredential(error: unknown): Promise<UserCredential | null> {
+  const cred = GoogleAuthProvider.credentialFromError(error as FirebaseError);
+  if (cred) return signInWithCredential(webAuth, cred);
+  return signInWithProvider(googleProvider);
+}
+
+export async function signInWithExistingEmail(email: string, password: string): Promise<UserCredential> {
+  return signInWithEmailAndPassword(webAuth, email.trim(), password);
+}
 
 export function isInAppBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;

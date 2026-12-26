@@ -199,6 +199,20 @@ export interface KalreRepository {
   getAiQuota(userId: string): Promise<AiQuotaRecord | null>;
   consumeAiQuota(userId: string, change: (current: AiQuotaRecord | null) => AiQuotaRecord | null): Promise<AiQuotaRecord | null>;
 
+  // Guest quota, anti-abuse device ledger, lifecycle cleanup & merge
+  consumeGuestDeviceQuota(keys: string[], uid: string, now: Date, limit?: number, ttlDays?: number): Promise<{ allowed: boolean; blockedKey?: string }>;
+  releaseGuestDeviceQuota(keys: string[], uid: string, now: Date): Promise<void>;
+  consumeGuestAiUse(userId: string, now: Date, limit?: number): Promise<{ allowed: boolean; used: number }>;
+  releaseGuestAiUse(userId: string, now: Date): Promise<void>;
+  touchUserLastActive(userId: string, nowIso: string): Promise<void>;
+  listInactiveGuestUsers(cutoffIso: string, limit?: number): Promise<UserProfile[]>;
+  mergeGuestAccountData(guestAccountId: string, targetAccountId: string, nowIso: string): Promise<{
+    foodLogs: number;
+    activityLogs: number;
+    weightLogs: number;
+    savedMeals: number;
+  }>;
+
   resolveAccountId(provider: AccountProvider, providerId: string): Promise<string>;
   getAccountLink(provider: AccountProvider, providerId: string): Promise<AccountLinkRecord | null>;
   listAccountLinksForAccount(accountId: string): Promise<AccountLinkRecord[]>;

@@ -174,7 +174,9 @@ export function weighInProfileUpdate(user: UserProfile, log: WeightLog) {
 export function targetsForCalories(bmr: number, tdee: number, weightKg: number, calories: number, goal: GoalType): DailyTargets {
   const minProteinG = Math.ceil((calories * 0.1) / 4);
   const maxProteinG = Math.floor((calories * 0.30) / 4);
-  const targetProteinByWeight = Math.round(weightKg * (goal === 'gain' ? 1.6 : 0.8));
+  const targetProteinByWeight = Math.round(
+    weightKg * (goal === 'gain' ? 1.6 : goal === 'lose' ? 1.2 : 1.0)
+  );
   const proteinG = Math.max(minProteinG, Math.min(maxProteinG, targetProteinByWeight));
 
   const fatG = Math.round((calories * 0.25) / 9);

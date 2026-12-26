@@ -198,7 +198,8 @@ export function ProgressTab({
   return (
     <div className="dashboard-page">
       <PageHeader
-        title={activeSection === 'reviews' ? txt.tabReviews : txt.tabProgress}
+        title={txt.tabProgress}
+        subtitle={activeSection === 'reviews' ? txt.tabReviews : undefined}
         actions={
           <SegmentedControl
             size="sm"

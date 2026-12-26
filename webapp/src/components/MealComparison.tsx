@@ -158,6 +158,7 @@ export function MealComparison({
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
   const lastSpokenResult = useRef('');
+  const budgetTouched = useRef(false);
   const [fields, setFields] = useState<ChoiceFields[]>([emptyChoice(), emptyChoice()]);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [result, setResult] = useState<ComparisonResult>();
@@ -173,6 +174,13 @@ export function MealComparison({
 
   const choiceBudget = controlledBudget ?? localBudget;
   const setChoiceBudget = onChoiceBudgetChange ?? setLocalBudget;
+
+  useEffect(() => {
+    if (budgetTouched.current || controlledBudget !== undefined) return;
+    if (!localBudget && budget?.limits.meal != null && budget.limits.meal > 0) {
+      setLocalBudget(String(Math.round(budget.limits.meal)));
+    }
+  }, [budget?.limits.meal, controlledBudget, localBudget]);
   const priority: ComparisonPriority = toComparisonPriority(controlledPriority ?? localPriority);
   const setPriority = (next: ComparisonPriority) => {
     setLocalPriority(next);
@@ -358,7 +366,8 @@ export function MealComparison({
       available: item.available
     }));
     if (!budgetParse.valid) {
-      setError(id ? 'Masukkan nominal rupiah bulat, misalnya 25000.' : 'Enter a whole rupiah amount, e.g. 25000.');
+      setError('');
+      document.getElementById(`${baseId}-budget`)?.focus();
       return;
     }
     if (!limitsValid) {
@@ -425,7 +434,6 @@ export function MealComparison({
     void runComparison(picked);
   }
 
-  const selectedCount = fields.filter((f) => f.label.trim()).length;
   const missingEstimates = result?.choices.some((row) => row.available && !row.estimate);
   const best = winner !== null ? result?.choices[winner] : undefined;
   const closestPrice = ranked?.aboveBudgetClosest?.portionPriceIdr;
@@ -514,6 +522,7 @@ export function MealComparison({
             aria-invalid={!budgetParse.valid || undefined}
             aria-describedby={!budgetParse.valid ? `${baseId}-budget-err` : undefined}
             onChange={(event) => {
+              budgetTouched.current = true;
               setChoiceBudget(event.target.value);
               if (!parseBudgetInput(event.target.value).valid) setAnnouncement('');
             }}
@@ -527,7 +536,7 @@ export function MealComparison({
               className={`choice-chip${choiceBudget.trim() === String(amt) ? ' active' : ''}`}
               aria-pressed={choiceBudget.trim() === String(amt)}
               disabled={busy}
-              onClick={() => setChoiceBudget(String(amt))}
+              onClick={() => { budgetTouched.current = true; setChoiceBudget(String(amt)); }}
             >
               {amt / 1000}{id ? 'rb' : 'k'}
             </button>
@@ -537,7 +546,7 @@ export function MealComparison({
             className={`choice-chip${choiceBudget.trim() === '' ? ' active' : ''}`}
             aria-pressed={choiceBudget.trim() === ''}
             disabled={busy}
-            onClick={() => setChoiceBudget('')}
+            onClick={() => { budgetTouched.current = true; setChoiceBudget(''); }}
           >
             {id ? 'Tanpa batas' : 'No limit'}
           </button>
@@ -702,7 +711,7 @@ export function MealComparison({
 
       <div className="meal-tools-actions">
         {fields.length < MAX_CHOICES && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setFields([...fields, emptyChoice()])}>
-          {id ? `Tambah (${selectedCount}/${MAX_CHOICES})` : `Add (${selectedCount}/${MAX_CHOICES})`}</button>}
+          {id ? `Tambah pilihan (${fields.length}/${MAX_CHOICES})` : `Add choice (${fields.length}/${MAX_CHOICES})`}</button>}
         <button className="btn btn-primary" disabled={busy}>{busy ? (id ? 'Membandingkan…' : 'Comparing…')
           : result && inputsValid ? (id ? 'Lihat hasil' : 'View results') : (id ? 'Bandingkan sekarang' : 'Compare now')}</button>
         {missingEstimates && <button type="button" className="btn btn-secondary" disabled={busy || !inputsValid}
@@ -811,12 +820,18 @@ export function MealComparison({
                   return null;
               }
             };
-            const badgeText = eligibilityLabel(eligibility);
+            const badgeTexts = (rRow.breaches.length > 0
+              ? rRow.breaches.map((b) => eligibilityLabel(b))
+              : [eligibilityLabel(eligibility)]
+            ).filter((text): text is string => Boolean(text));
+            const pillTone = mealScore
+              ? (eligibility !== 'eligible' && mealScore.tone === 'good' ? 'moderate' : mealScore.tone)
+              : null;
 
             return <div className={`comparison-choice${winner === index ? ' comparison-winner' : ''}`} key={index}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <strong>{row.label}</strong>
-                {mealScore && <span className={`meal-score-pill tone-${mealScore.tone}`}>{mealScore.score}/100</span>}
+                {mealScore && pillTone && <span className={`meal-score-pill tone-${pillTone}`}>{mealScore.score}/100</span>}
               </div>
               <span style={{ fontWeight: 600 }}>
                 {perPortionPrice !== null && div > 1
@@ -835,7 +850,13 @@ export function MealComparison({
                 </>
               )}
               {row.reason && summaryStillAligned && eligibility === 'eligible' && <small className="muted">{row.reason}</small>}
-              {badgeText && <small className="comparison-eligibility-badge">{badgeText}</small>}
+              {badgeTexts.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {badgeTexts.map((text) => (
+                    <small key={text} className="comparison-eligibility-badge">{text}</small>
+                  ))}
+                </div>
+              )}
               {!estimate && row.available && <small>{id ? 'Estimasi belum tersedia.' : 'Estimate unavailable.'}</small>}
               {estimate && <button className="btn btn-secondary" type="button"
                 aria-label={id ? `Pilih & catat · ${row.label}` : `Select & log · ${row.label}`}

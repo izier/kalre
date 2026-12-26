@@ -479,17 +479,25 @@ describe('Challenger Gate 2 Probes — R1-R3 Regression & Boundary Suite', () =>
     expect(bpom?.servingsPerPack).toBe(2.5);
     expect(bpom?.per100g.calories).toBe(447);
 
-    // Mixed Indonesian plate + hidden high-cal item + unmatched item
+    // Mixed Indonesian plate + duplicate unstated cooking oil suppressed + unmatched item
     const grounded = groundFoodEstimate([
       { name: 'Nasi putih', portion: '1 centong', calories: 999, proteinG: 1, carbsG: 1, fatG: 1, evidence: { kind: 'estimate' } },
       { name: 'Ayam goreng', portion: '1 potong (100 g)', calories: 500, proteinG: 10, carbsG: 10, fatG: 40, evidence: { kind: 'estimate', estimatedGrams: 100 } },
       { name: 'Minyak goreng', portion: '1 sdm', calories: 200, proteinG: 0, carbsG: 0, fatG: 20, evidence: { kind: 'estimate' } },
       { name: 'Lauk Misterius', portion: '100 g', calories: 180, proteinG: 12, carbsG: 8, fatG: 10, evidence: { kind: 'estimate', estimatedGrams: 100 } }
     ], 'id');
+    expect(grounded.items).toHaveLength(3);
     expect(grounded.items[0].calories).toBe(130);
     expect(grounded.items[1].calories).toBe(248);
-    expect(grounded.items[2].calories).toBe(124);
-    expect(grounded.items[3].evidence).toMatchObject({ kind: 'estimate', estimatedGrams: 100 });
+    expect(grounded.items[2].evidence).toMatchObject({ kind: 'estimate', estimatedGrams: 100 });
+
+    // Explicit gram-stated cooking oil stays preserved
+    const explicitOil = groundFoodEstimate([
+      { name: 'Ayam goreng', portion: '1 potong (100 g)', calories: 248, proteinG: 25, carbsG: 2, fatG: 15, evidence: { kind: 'estimate', estimatedGrams: 100 } },
+      { name: 'Minyak goreng', portion: '15 g', calories: 132, proteinG: 0, carbsG: 0, fatG: 15, evidence: { kind: 'estimate', estimatedGrams: 15 } }
+    ], 'id');
+    expect(explicitOil.items).toHaveLength(2);
+    expect(explicitOil.items[1].calories).toBe(133);
   });
 
   it('PASS-3: lose-goal floor at 1500/1200 and Telegram /repeat >10 ql-* entries under 64-byte callback_data with cache eviction', async () => {

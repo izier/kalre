@@ -515,6 +515,9 @@ export function PlansTab({ data, lang, selectedDate, onSelectDate, onRefresh }: 
                         >
                           <RefreshCw size={14} aria-hidden="true" /> {busy === 'meal-day-' + dayIndex ? txt.busy : txt.regenerateDay}
                         </button>
+                        {mealPlan.isStale && (
+                          <span className="section-meta">{id ? 'Buat ulang rencana setelah profil berubah.' : 'Regenerate plan after profile change.'}</span>
+                        )}
                       </div>
                       {day.meals.map((meal, itemIndex) => {
                         const entry = { ...selection, itemIndex, revision: meal.revision ?? selection.revision };
@@ -617,6 +620,9 @@ export function PlansTab({ data, lang, selectedDate, onSelectDate, onRefresh }: 
                           >
                             <RefreshCw size={14} aria-hidden="true" /> {busy === 'activity-day-' + dayIndex ? txt.busy : txt.regenerateDay}
                           </button>
+                          {activityPlan.isStale && (
+                            <span className="section-meta">{id ? 'Buat ulang rencana setelah profil berubah.' : 'Regenerate plan after profile change.'}</span>
+                          )}
                         </div>
                       )}
                       {day.activities.map((item, itemIndex) => {

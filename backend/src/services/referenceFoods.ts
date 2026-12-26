@@ -498,10 +498,30 @@ function computeTotals(items: FoodItem[]): MacroTotals {
   };
 }
 
+const EMBEDDED_FAT_DISH_RE = /\b(goreng|fried|gulai|curry|rendang|opor|balado|santan|geprek|penyet|rica|kalio|nasgor|mie\s+instan|indomie)\b/i;
+const HIDDEN_FAT_ADDON_RE = /^(?:minyak(?:\s+goreng(?:\s+sawit)?)?|cooking\s+oil|palm\s+oil|kuah\s+santan|santan(?:\s+cair|\s+kental)?|coconut\s+milk)$/i;
+
+function clampAiEstimatedGrams(
+  aiGrams: number,
+  entry: UnifiedCatalogItem,
+  hasExplicitUserGrams: boolean
+): number {
+  if (hasExplicitUserGrams) return aiGrams;
+  const baseline = defaultServingGrams(entry.servings);
+  if (!baseline || baseline <= 0) return aiGrams;
+  // Guard against vision models inflating bone-in/gross plated weights into
+  // unrealistic edible catalog multiples when the user did not state exact grams.
+  const maxReasonable = Math.max(baseline * 2.5, 450);
+  if (aiGrams > maxReasonable) return Math.round(baseline * 1.5);
+  return aiGrams;
+}
+
 export function groundFoodEstimate(
   items: FoodItem[],
   lang: Language
 ): { items: FoodItem[]; totals: MacroTotals } {
+  let hasEmbeddedFatCatalogDish = false;
+
   const grounded = items.map((item): FoodItem => {
     if (
       item.evidence?.kind === 'reference' ||
@@ -516,11 +536,11 @@ export function groundFoodEstimate(
       item.evidence && 'estimatedGrams' in item.evidence && typeof item.evidence.estimatedGrams === 'number'
         ? item.evidence.estimatedGrams
         : undefined;
-    const explicitGrams =
-      explicitPortionGrams ??
-      (aiEstimatedGrams !== undefined && Number.isFinite(aiEstimatedGrams) && aiEstimatedGrams > 0 && aiEstimatedGrams <= 5000
+    const rawAiGrams =
+      aiEstimatedGrams !== undefined && Number.isFinite(aiEstimatedGrams) && aiEstimatedGrams > 0 && aiEstimatedGrams <= 5000
         ? Math.round(aiEstimatedGrams * 10) / 10
-        : undefined);
+        : undefined;
+    const explicitGrams = explicitPortionGrams ?? rawAiGrams;
 
     const match = findUnifiedCatalogMatch(item.name);
     if (match) {
@@ -528,9 +548,20 @@ export function groundFoodEstimate(
       const unitGrams = parseServingUnitGrams(item.portion, entry.servings);
       // Primary names match on bare dishes (using default serving when grams are unstated);
       // secondary aliases require explicit grams or a matching serving unit to avoid over-matching generic phrases.
-      const resolvedGrams = explicitGrams ?? unitGrams ?? (isPrimary ? defaultServingGrams(entry.servings) : undefined);
+      const unClampedGrams = explicitGrams ?? unitGrams ?? (isPrimary ? defaultServingGrams(entry.servings) : undefined);
+      const resolvedGrams =
+        unClampedGrams !== undefined
+          ? clampAiEstimatedGrams(
+              unClampedGrams,
+              entry,
+              explicitPortionGrams !== undefined || unitGrams !== undefined
+            )
+          : undefined;
       if (resolvedGrams !== undefined && resolvedGrams > 0) {
         const [kcal, protein, carbs, fat, fiber] = entry.per100g;
+        if (fat >= 6 && EMBEDDED_FAT_DISH_RE.test(item.name)) {
+          hasEmbeddedFatCatalogDish = true;
+        }
         const scale = (value: number) => roundMacro((value * resolvedGrams) / 100);
         const newCarbs = scale(carbs);
         const newFiber = fiber !== undefined ? Math.min(newCarbs, scale(fiber)) : undefined;
@@ -565,8 +596,21 @@ export function groundFoodEstimate(
     };
   });
 
+  // Prevent double-counting generic AI-split cooking oil or coconut gravy
+  // when a catalog-grounded fried/coconut dish in the same meal already includes it.
+  const deduped = hasEmbeddedFatCatalogDish
+    ? grounded.filter((item) => {
+        const isUnstatedAddon =
+          item.evidence?.kind !== 'manual' &&
+          item.evidence?.kind !== 'barcode' &&
+          parseExplicitGramsFromPortion(item.portion) === undefined &&
+          HIDDEN_FAT_ADDON_RE.test(item.name.trim());
+        return !isUnstatedAddon;
+      })
+    : grounded;
+
   return {
-    items: grounded,
-    totals: computeTotals(grounded)
+    items: deduped,
+    totals: computeTotals(deduped)
   };
 }

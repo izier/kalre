@@ -82,16 +82,21 @@ export function SettingsPage({
   );
 
   const expectedConfirm = id ? 'HAPUS' : 'DELETE';
-  const userName = data?.user.firstName?.trim() || (id ? 'Pengguna Kalre' : 'Kalre user');
-  const initial = userName.slice(0, 1).toUpperCase();
+  const rawName = data?.user.firstName?.trim() ?? '';
+  const userName = /[\p{L}\p{N}]/u.test(rawName) ? rawName : (id ? 'Pengguna Kalre' : 'Kalre user');
+  const initial = (userName.match(/[\p{L}\p{N}]/u)?.[0] ?? 'K').toUpperCase();
   const goalLabels: Record<string, string> = id
     ? { lose: 'Turunkan berat', maintain: 'Jaga berat', gain: 'Naikkan berat' }
     : { lose: 'Lose weight', maintain: 'Maintain weight', gain: 'Gain weight' };
 
   const quotaSubtitle = data?.aiQuota
-    ? (data.aiQuota.isTrial
-      ? (id ? `Uji coba · ${data.aiQuota.remaining} cek tersisa` : `Trial · ${data.aiQuota.remaining} left`)
-      : (id ? 'Akses aktif' : 'Active access'))
+    ? (data.aiQuota.limit != null
+      ? (id
+        ? `${data.aiQuota.isTrial ? 'Uji coba · ' : ''}${data.aiQuota.remaining}/${data.aiQuota.limit} cek tersisa`
+        : `${data.aiQuota.isTrial ? 'Trial · ' : ''}${data.aiQuota.remaining}/${data.aiQuota.limit} checks left`)
+      : (data.aiQuota.isTrial
+        ? (id ? `Uji coba · ${data.aiQuota.remaining} cek tersisa` : `Trial · ${data.aiQuota.remaining} left`)
+        : (id ? 'Akses aktif' : 'Active access')))
     : (id ? 'Status akses' : 'Access status');
 
   const navItems: Array<{
@@ -453,10 +458,10 @@ export function SettingsPage({
                     <small className="muted">{theme === 'kalre-dark' ? (id ? 'Gelap' : 'Dark') : (id ? 'Terang' : 'Light')}</small>
                   </span>
                   <div className="segmented" role="group" aria-label={id ? 'Tema warna' : 'Color theme'}>
-                    <button type="button" className={theme === 'kalre' ? 'active' : ''} onClick={() => onToggleTheme('kalre')}>
+                    <button type="button" className={theme === 'kalre' ? 'active' : ''} aria-pressed={theme === 'kalre'} onClick={() => onToggleTheme('kalre')}>
                       <Sun size={14} aria-hidden="true" /> {id ? 'Terang' : 'Light'}
                     </button>
-                    <button type="button" className={theme === 'kalre-dark' ? 'active' : ''} onClick={() => onToggleTheme('kalre-dark')}>
+                    <button type="button" className={theme === 'kalre-dark' ? 'active' : ''} aria-pressed={theme === 'kalre-dark'} onClick={() => onToggleTheme('kalre-dark')}>
                       <Moon size={14} aria-hidden="true" /> {id ? 'Gelap' : 'Dark'}
                     </button>
                   </div>
@@ -467,8 +472,8 @@ export function SettingsPage({
                     <small className="muted">{id ? 'Bahasa Indonesia' : 'English'}</small>
                   </span>
                   <div className="segmented" role="group" aria-label={id ? 'Bahasa' : 'Language'}>
-                    <button type="button" className={lang === 'id' ? 'active' : ''} onClick={() => { if (lang !== 'id') onToggleLang(); }}>ID</button>
-                    <button type="button" className={lang === 'en' ? 'active' : ''} onClick={() => { if (lang !== 'en') onToggleLang(); }}>EN</button>
+                    <button type="button" className={lang === 'id' ? 'active' : ''} aria-pressed={lang === 'id'} onClick={() => { if (lang !== 'id') onToggleLang(); }}>ID</button>
+                    <button type="button" className={lang === 'en' ? 'active' : ''} aria-pressed={lang === 'en'} onClick={() => { if (lang !== 'en') onToggleLang(); }}>EN</button>
                   </div>
                 </div>
               </section>

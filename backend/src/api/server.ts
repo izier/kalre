@@ -22,6 +22,16 @@ import {
   type AccessCheckResult
 } from '../services/access.js';
 import { AiQuotaExceededError, buildQuotaStatus, finishAiCheck, reserveAiCheck } from '../services/aiQuota.js';
+import {
+  buildGuestDeviceKeys,
+  GUEST_AI_LIMIT,
+  GUEST_DEVICE_QUOTA_TTL_DAYS,
+  GuestAiDisabledError,
+  GuestAiLimitError,
+  isAnonymousGuestIdentity,
+  isGuestAiEnabled,
+  verifyGuestAppCheckIfRequired
+} from '../services/guestQuota.js';
 import { generateMealPlanOnce, MealPlanGenerationError } from '../services/mealPlanGeneration.js';
 import { GoalTargetConflictError, goalTargetConflict, goalTargetMessage } from '../services/goalTarget.js';
 import { getAiContext, runWithAiContext, summarizeAiUsage } from '../services/aiUsage.js';
@@ -191,6 +201,7 @@ export interface ApiServerOptions {
   adminIds?: string[];
   defaultAccessMode?: AccessMode;
   verifyWebToken?: (token: string) => Promise<VerifiedWebIdentity>;
+  deleteAuthUser?: (uid: string) => Promise<void>;
   devUserId?: string;
   nodeEnv: 'development' | 'test' | 'production';
   webappDistDir?: string;
@@ -420,7 +431,7 @@ export function createApiApp(options: ApiServerOptions): Express {
   };
 
   const requireVerifiedEmail = (req: AuthedRequest, res: Response, next: () => void) => {
-    if (req.authProvider === 'firebase' && !req.emailVerified) {
+    if (req.authProvider === 'firebase' && req.firebaseProvider !== 'anonymous' && !req.emailVerified) {
       res.status(403).json({ error: 'Verify your email first.', code: 'EMAIL_VERIFICATION_REQUIRED' });
       return;
     }
@@ -459,6 +470,37 @@ export function createApiApp(options: ApiServerOptions): Express {
   app.get('/api/account', requireAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const user = await resolveUser(req);
+      const isGuest = isAnonymousGuestIdentity(req.firebaseProvider, user);
+      const now = new Date();
+      if (isGuest) {
+        if (user) {
+          const lastMs = user.lastActiveAt ? Date.parse(user.lastActiveAt) : 0;
+          if (!Number.isFinite(lastMs) || now.getTime() - lastMs > 3_600_000) {
+            void options.repo.touchUserLastActive(user.telegramId, now.toISOString()).catch(() => {});
+          }
+        }
+        const used = Math.max(0, user?.guestAiUsed ?? 0);
+        res.json({
+          profileReady: user?.onboardingStep === 'done',
+          allowed: true,
+          expiresAt: null,
+          source: 'guest',
+          reason: null,
+          isGuest: true,
+          tier: 'guest',
+          ...(user && { language: user.language }),
+          aiQuota: {
+            isTrial: false,
+            isAdmin: false,
+            isGuest: true,
+            guestLimit: GUEST_AI_LIMIT,
+            used,
+            limit: GUEST_AI_LIMIT,
+            remaining: Math.max(0, GUEST_AI_LIMIT - used)
+          }
+        });
+        return;
+      }
       const accessParams = {
         repo: options.repo,
         telegramId: req.telegramUserId!,
@@ -475,9 +517,9 @@ export function createApiApp(options: ApiServerOptions): Express {
       });
       if ((req.isWeb || req.isTelegramBrowser) && user?.onboardingStep === 'done' && access.reason === 'not_allowed' &&
         !isDisposableEmail(req.firebaseEmail) &&
-        await startFreeTrial(options.repo, user.telegramId, user.firstName, new Date(), claimKeys)) access = await checkUserAccess(accessParams);
+        await startFreeTrial(options.repo, user.telegramId, user.firstName, now, claimKeys)) access = await checkUserAccess(accessParams);
       const aiQuota = access.allowed
-        ? buildQuotaStatus(await options.repo.getAiQuota(req.telegramUserId!), access.record, access.isAdmin, new Date(), user?.timezone)
+        ? buildQuotaStatus(await options.repo.getAiQuota(req.telegramUserId!), access.record, access.isAdmin, now, user?.timezone)
         : undefined;
       res.json({
         profileReady: user?.onboardingStep === 'done', allowed: access.allowed, expiresAt: access.expiresAt,
@@ -487,6 +529,101 @@ export function createApiApp(options: ApiServerOptions): Express {
       });
     } catch {
       res.status(500).json({ error: 'Could not load account.' });
+    }
+  });
+
+  app.post('/api/account/guest-upgrade', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      if (req.authProvider !== 'firebase' || req.firebaseProvider === 'anonymous' || !req.rawProviderId) {
+        res.status(400).json({ code: 'LINK_REQUIRED', error: 'Link Google or Email/Password before upgrading your guest account.' });
+        return;
+      }
+      if (isDisposableEmail(req.firebaseEmail)) {
+        res.status(422).json({ code: 'DISPOSABLE_EMAIL_NOT_ALLOWED', error: 'Disposable email addresses are not allowed.' });
+        return;
+      }
+      const userId = req.telegramUserId!;
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const existing = await options.repo.getUser(userId);
+      if (existing) {
+        await options.repo.updateUser(userId, {
+          isGuest: false,
+          tier: 'free',
+          firebaseUid: req.rawProviderId,
+          upgradedAt: existing.upgradedAt ?? nowIso,
+          lastActiveAt: nowIso,
+          updatedAt: nowIso
+        });
+      }
+      const claimKeys = buildTrialClaimKeys({
+        provider: req.authProvider,
+        providerId: req.rawProviderId,
+        email: req.firebaseEmail
+      });
+      await startFreeTrial(options.repo, userId, existing?.firstName, now, claimKeys);
+      const access = await checkUserAccess({
+        repo: options.repo,
+        telegramId: userId,
+        linkedTelegramId: linkedTelegramIdFor(req, existing),
+        username: req.telegramUsername,
+        adminIds,
+        defaultAccessMode
+      });
+      res.json({
+        ok: true,
+        isGuest: false,
+        tier: 'free',
+        uid: req.rawProviderId,
+        allowed: access.allowed,
+        expiresAt: access.expiresAt
+      });
+    } catch (error) {
+      console.error('[Kalre] Guest upgrade failed:', error);
+      res.status(500).json({ error: 'Could not upgrade guest account.' });
+    }
+  });
+
+  app.post('/api/account/guest-merge', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      if (req.authProvider !== 'firebase' || req.firebaseProvider === 'anonymous' || !req.rawProviderId || !options.verifyWebToken) {
+        res.status(403).json({ code: 'TARGET_ACCOUNT_REQUIRED', error: 'Sign in with a permanent account to merge guest data.' });
+        return;
+      }
+      const parsed = z.object({ guestIdToken: z.string().min(20).max(8000) }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ code: 'INVALID_GUEST_TOKEN', error: 'Missing guest session token.' });
+        return;
+      }
+      let guestIdentity: VerifiedWebIdentity;
+      try {
+        guestIdentity = await options.verifyWebToken(parsed.data.guestIdToken);
+      } catch {
+        res.status(401).json({ code: 'INVALID_GUEST_TOKEN', error: 'Guest session token is invalid or expired.' });
+        return;
+      }
+      if (guestIdentity.sign_in_provider !== 'anonymous') {
+        res.status(400).json({ code: 'NOT_A_GUEST_TOKEN', error: 'Source token must belong to an anonymous guest account.' });
+        return;
+      }
+      const guestAccountId = await options.repo.resolveAccountId('firebase', guestIdentity.uid);
+      const targetAccountId = req.telegramUserId!;
+      if (guestAccountId === targetAccountId || guestIdentity.uid === req.rawProviderId) {
+        res.json({ ok: true, merged: { foodLogs: 0, activityLogs: 0, weightLogs: 0, savedMeals: 0 } });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const merged = await options.repo.mergeGuestAccountData(guestAccountId, targetAccountId, nowIso);
+      const deleteAuth = options.deleteAuthUser ?? (async (uid: string) => {
+        if (getApps().length > 0) await getAuth().deleteUser(uid);
+      });
+      await deleteAuth(guestIdentity.uid).catch((err) => {
+        console.warn('[Kalre] Guest auth user cleanup after merge failed:', err instanceof Error ? err.message : 'Unknown');
+      });
+      res.json({ ok: true, merged });
+    } catch (error) {
+      console.error('[Kalre] Guest merge failed:', error);
+      res.status(500).json({ error: 'Could not merge guest data.' });
     }
   });
 
@@ -568,21 +705,41 @@ export function createApiApp(options: ApiServerOptions): Express {
     }
 
     try {
+      const isGuest = req.firebaseProvider === 'anonymous';
       const existing = await options.repo.getUser(profile.telegramId);
+      if (isGuest) {
+        profile.isGuest = true;
+        profile.tier = 'guest';
+        profile.guestAiUsed = existing?.guestAiUsed ?? 0;
+        profile.firebaseUid = req.rawProviderId;
+        profile.lastActiveAt = timestamp;
+      } else {
+        profile.isGuest = false;
+        profile.tier = existing?.tier === 'paid' ? 'paid' : 'free';
+        profile.firebaseUid = req.rawProviderId;
+        profile.lastActiveAt = timestamp;
+      }
       if (!existing) {
         if (!isSkipped && !isQuick && goalTargetConflict(profile.goal!, profile.targetWeightKg, profile.weightKg)) {
           res.status(422).json({ code: 'GOAL_TARGET_CONFLICT', error: goalTargetMessage(profile.goal!, profile.language) });
           return;
         }
         await options.repo.createWebProfile(profile, firstWeight);
+      } else if (isGuest && existing.onboardingStep !== 'done') {
+        await options.repo.updateUser(profile.telegramId, {
+          ...profile,
+          updatedAt: timestamp
+        });
       }
-      const claimKeys = buildTrialClaimKeys({
-        provider: req.authProvider ?? 'firebase',
-        providerId: req.rawProviderId,
-        email: req.firebaseEmail
-      });
-      await startFreeTrial(options.repo, profile.telegramId, profile.firstName, now, claimKeys);
-      res.status(existing ? 200 : 201).json({ ok: true });
+      if (!isGuest) {
+        const claimKeys = buildTrialClaimKeys({
+          provider: req.authProvider ?? 'firebase',
+          providerId: req.rawProviderId,
+          email: req.firebaseEmail
+        });
+        await startFreeTrial(options.repo, profile.telegramId, profile.firstName, now, claimKeys);
+      }
+      res.status(existing ? 200 : 201).json({ ok: true, isGuest });
     } catch (error) {
       console.error('[Kalre] Browser profile setup failed:', error);
       res.status(500).json({ error: 'Could not save profile.' });
@@ -1181,6 +1338,9 @@ export function createApiApp(options: ApiServerOptions): Express {
     if (existingUser && req.profile === undefined) {
       req.profile = existingUser;
     }
+    if (isAnonymousGuestIdentity(req.firebaseProvider, existingUser)) {
+      return { allowed: true, isAdmin: false, expiresAt: null };
+    }
     const access = await checkUserAccess({
       repo: options.repo,
       telegramId: req.telegramUserId!,
@@ -1229,6 +1389,20 @@ export function createApiApp(options: ApiServerOptions): Express {
     res.status(403).json({ error: 'Verify your email first.', code: 'EMAIL_VERIFICATION_REQUIRED' });
   };
 
+  const sendGuestQuotaError = (res: Response, error: GuestAiLimitError | GuestAiDisabledError) => {
+    if (error instanceof GuestAiDisabledError) {
+      res.status(error.status).json({ error: error.message, code: error.code, isGuest: true });
+      return;
+    }
+    res.status(error.status).json({
+      error: error.message,
+      code: error.code,
+      limit: error.limit,
+      remaining: error.remaining,
+      isGuest: true
+    });
+  };
+
   const runWebAi = async <T>(
     req: AuthedRequest,
     access: AccessCheckResult,
@@ -1237,18 +1411,65 @@ export function createApiApp(options: ApiServerOptions): Express {
   ): Promise<T> => {
     const userId = req.telegramUserId!;
     const key = randomUUID();
+    const isGuest = isAnonymousGuestIdentity(req.firebaseProvider, user);
     let hold: Promise<void> | undefined;
     let reserved = false;
+    let guestAccountReserved = false;
+    let guestDeviceReserved = false;
+    let guestDeviceKeys: string[] = [];
     let invoked = false;
     let completedOk = false;
     try {
+      const checkGuest = async () => {
+        const lang = user?.language ?? 'id';
+        const enabled = await isGuestAiEnabled();
+        if (!enabled) throw new GuestAiDisabledError(lang);
+        const appCheckOk = await verifyGuestAppCheckIfRequired(req.header('X-Firebase-AppCheck'));
+        if (!appCheckOk) {
+          throw new GuestAiDisabledError(lang);
+        }
+        const now = new Date();
+        guestDeviceKeys = buildGuestDeviceKeys({
+          deviceToken: req.header('X-Device-Token'),
+          fingerprint: req.header('X-Device-Fingerprint'),
+          ip: req.header('x-forwarded-for') ?? req.ip
+        });
+        if (guestDeviceKeys.length > 0) {
+          const deviceCheck = await options.repo.consumeGuestDeviceQuota(
+            guestDeviceKeys,
+            userId,
+            now,
+            GUEST_AI_LIMIT,
+            GUEST_DEVICE_QUOTA_TTL_DAYS
+          );
+          if (!deviceCheck.allowed) {
+            throw new GuestAiLimitError(lang, 'device_limit');
+          }
+          guestDeviceReserved = true;
+        }
+        const accountCheck = await options.repo.consumeGuestAiUse(userId, now, GUEST_AI_LIMIT);
+        if (!accountCheck.allowed) {
+          if (guestDeviceReserved) {
+            await options.repo.releaseGuestDeviceQuota(guestDeviceKeys, userId, now).catch(() => {});
+            guestDeviceReserved = false;
+          }
+          throw new GuestAiLimitError(lang, 'account_limit');
+        }
+        guestAccountReserved = true;
+      };
+      if (isGuest) {
+        await checkGuest();
+      }
       const value = await runWithAiContext({
         userId,
         channel: 'web',
-        entitlement: access.isAdmin ? 'admin' : access.record?.source === 'trial' ? 'trial' : 'paid',
+        entitlement: isGuest ? 'trial' : access.isAdmin ? 'admin' : access.record?.source === 'trial' ? 'trial' : 'paid',
         checkedFeatures: new Set<AiFeature>(),
         onModelInvoke: () => { invoked = true; },
         checkQuota: (feature) => {
+          if (isGuest) {
+            return Promise.resolve();
+          }
           if (req.authProvider === 'firebase' && !req.emailVerified) {
             return Promise.reject(new EmailVerificationRequiredError());
           }
@@ -1262,6 +1483,12 @@ export function createApiApp(options: ApiServerOptions): Express {
       return value;
     } finally {
       const usable = invoked || completedOk;
+      if (guestAccountReserved && !usable) {
+        await options.repo.releaseGuestAiUse(userId, new Date()).catch(() => {});
+      }
+      if (guestDeviceReserved && !usable) {
+        await options.repo.releaseGuestDeviceQuota(guestDeviceKeys, userId, new Date()).catch(() => {});
+      }
       if (reserved) await options.repo.consumeAiQuota(userId, (current) =>
         finishAiCheck(current, userId, key, key, new Date(), usable, user?.timezone)
       ).catch((error) => console.warn('[Kalre] AI check finalization failed:', error instanceof Error ? error.name : 'Unknown'));
@@ -1269,6 +1496,7 @@ export function createApiApp(options: ApiServerOptions): Express {
   };
 
   function sendApiFailure(req: AuthedRequest, res: Response, error: unknown, code: ApiFeedbackCode, status = 500) {
+    if (error instanceof GuestAiLimitError || error instanceof GuestAiDisabledError) { sendGuestQuotaError(res, error); return; }
     if (error instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
     if (error instanceof EvidenceInputError) { res.status(422).json({ error: error.message }); return; }
     res.status(status).json(apiFeedbackBody(code, req.profile?.language ?? 'id'));
@@ -1675,6 +1903,7 @@ export function createApiApp(options: ApiServerOptions): Express {
         }
       } catch (err) {
         if (err instanceof MealCheckDateError) throw err;
+        if (err instanceof GuestAiLimitError || err instanceof GuestAiDisabledError) throw err;
         if (err instanceof AiQuotaExceededError) {
           quotaErr = err;
         } else {
@@ -1999,6 +2228,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       const answer = await runWebAi(req, access, user, () => consultOnNutrition(options.repo, options.gemini, user, question.data));
       res.json({ answer });
     } catch (error) {
+      if (error instanceof GuestAiLimitError || error instanceof GuestAiDisabledError) { sendGuestQuotaError(res, error); return; }
       if (error instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (error instanceof AiQuotaExceededError) { sendQuotaExceeded(res, error); return; }
       console.error('[Kalre] Web consultation failed:', error);
@@ -2616,6 +2846,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       if (!updated) { res.status(409).json(diaryEditConflict(user.language)); return; }
       res.json(updated);
     } catch (err) {
+      if (err instanceof GuestAiLimitError || err instanceof GuestAiDisabledError) { sendGuestQuotaError(res, err); return; }
       if (err instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (err instanceof AiQuotaExceededError) { sendQuotaExceeded(res, err); return; }
       if (err instanceof EvidenceInputError) { res.status(422).json({ error: err.message }); return; }
@@ -2957,6 +3188,7 @@ export function createApiApp(options: ApiServerOptions): Express {
       if (!updated) { res.status(409).json(diaryEditConflict(user.language)); return; }
       res.json(updated);
     } catch (err) {
+      if (err instanceof GuestAiLimitError || err instanceof GuestAiDisabledError) { sendGuestQuotaError(res, err); return; }
       if (err instanceof EmailVerificationRequiredError) { sendEmailVerificationRequired(res); return; }
       if (err instanceof AiQuotaExceededError) { sendQuotaExceeded(res, err); return; }
       if (err instanceof EvidenceInputError) { res.status(422).json({ error: err.message }); return; }

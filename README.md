@@ -4,6 +4,14 @@ Kalre is a bilingual (**Indonesian & English**) nutrition and habit tracker buil
 
 Start on the [Kalre website](https://kalre.web.app) with email, Google/Apple sign-in, or by scanning a QR code and approving in the [Kalre Telegram bot](https://t.me/kalre_bot). Web and Telegram accounts can be linked into one unified profile.
 
+## Seamless guest access & account linking
+
+- First-time visitors to `/app` enter directly via **Firebase Anonymous Auth** with no blocking login wall, full free non-AI logging/catalog access, and **1 backend-enforced guest AI preview**.
+- Guest AI quotas are enforced server-side in `runWebAi` using a transactional account counter plus a hashed **`guest_device_quotas`** ledger (device token + fingerprint & IP prefix), optional Firebase App Check (`VITE_RECAPTCHA_SITE_KEY`), and a Remote Config kill-switch (`guest_ai_enabled`).
+- When a guest links **Google** or **Email/Password**, `POST /api/account/guest-upgrade` upgrades the same `uid` from `guest` to `free` with zero data loss.
+- If the account already exists (`credential-already-in-use` / `email-already-in-use`), users get a clear 3-option choice: **Sign in & merge guest data** (two-token-verified `POST /api/account/guest-merge`), **Sign in without merging**, or **Use a different email / Cancel**.
+- Inactive guest accounts are automatically purged after **180 days (6 months)** (`GUEST_INACTIVITY_DAYS`) by the daily scheduled function `cleanupInactiveGuests` (recursive Firestore deletion + Firebase Auth deletion).
+
 ## Closed-beta access & trial
 
 - New users receive a **7-day free trial with no credit card** (15 automated AI checks & photo/label scans plus unlimited quick repeat logging, barcode lookup, catalog autocomplete, and portion edits).
@@ -129,6 +137,11 @@ try {
 ```
 
 - Verify onboarding and authenticated dashboard access before deploying `firebase deploy --only functions:scheduledJobs --project kalreapp`.
+
+## Security & Privacy Notes
+
+- All Firestore client reads/writes are default-denied in [`firestore.rules`](./firestore.rules); every database mutation (including guest quotas, tier transitions, and `guest_device_quotas`) executes exclusively through the Firebase Admin SDK backend.
+- Never commit `.env`, `backend/.env.*`, `serviceAccountKey*.json`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, or `GEMINI_API_KEY`. Production secrets are stored in Firebase Functions Secrets Manager.
 
 ## Verification
 ```bash

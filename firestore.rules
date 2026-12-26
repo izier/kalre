@@ -12,6 +12,10 @@ rules_version = '2';
 //   client Security Rules). Neither the browser nor the Telegram Mini App
 //   uses the Firebase client SDK to access Firestore directly.
 //
+//   Anonymous/guest user profiles (`isGuest`, `tier`, `guestAiUsed`,
+//   `lastActiveAt`) are strictly server-only via the Firebase Admin SDK,
+//   so client writes to quota or tier fields are impossible.
+//
 // Collections:
 //   - users/{telegramId}
 //   - users/{telegramId}/foodLogs/{logId}
@@ -38,6 +42,7 @@ rules_version = '2';
 //   - telegramBrowserSessions/{sessionKey}
 //   - growthVisits/{visitId}
 //   - sandboxOrders/{orderId}
+//   - guest_device_quotas/{quotaKey}
 //
 // Security Posture:
 //   Default-deny all client-side access (`allow read, write: if false;`)
@@ -188,6 +193,11 @@ service cloud.firestore {
 
     // Sandbox checkout orders (server-only via Firebase Admin SDK)
     match /sandboxOrders/{orderId} {
+      allow read, write: if false;
+    }
+
+    // Hashed device token & fingerprint+IP prefix ledger for anonymous guest 1-use AI quota enforcement (server-only via Firebase Admin SDK)
+    match /guest_device_quotas/{quotaKey} {
       allow read, write: if false;
     }
 

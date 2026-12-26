@@ -9,14 +9,17 @@ import {
   signOut,
   type User
 } from 'firebase/auth';
-import { api, ApiError, setBrowserToken, type AccountStatus, type WebProfileInput } from '../api/client';
+import { api, ApiError, GUEST_AI_LIMIT_EVENT, setAppCheckTokenReader, setBrowserToken, type AccountStatus, type WebProfileInput } from '../api/client';
 import {
   completeRedirectSignIn,
+  ensureGuestSession,
   friendlyAuthError,
   googleProvider,
+  readAppCheckToken,
   signInWithProvider,
   webAuth
 } from '../api/browserAuth';
+import { GuestUpgradeModal } from './GuestUpgradeModal';
 import type { Language } from '../i18n/translations';
 import { Footer, SiteHeader, useSiteLanguage } from './SiteShell';
 import { botUrl } from '../utils/botLink';
@@ -245,6 +248,13 @@ export function WebAccount() {
   const [loadedAccount, setLoadedAccount] = useState<{ owner: string; status: AccountStatus } | null>(null);
   const [accountErrorFor, setAccountErrorFor] = useState<string>();
   const [languageChoice, setLanguageChoice] = useState<{ owner: string; language: Language }>();
+  const [guestUpgradeReason, setGuestUpgradeReason] = useState<'banner' | 'limit' | 'disabled' | null>(null);
+  const [guestSignInAttempted, setGuestSignInAttempted] = useState(false);
+  const [guestExplicitAuth, setGuestExplicitAuth] = useState(() => {
+    const m = new URLSearchParams(location.search).get('mode');
+    return m === 'signin' || m === 'signup' || m === 'telegram';
+  });
+  const guestAutoOnboardedFor = useRef<string | null>(null);
   const accountRequest = useRef(0);
   const [mode, setMode] = useState<'signup' | 'signin' | 'reset'>(() => new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'signin');
   const [pending, setPending] = useState(false);
@@ -256,7 +266,25 @@ export function WebAccount() {
   const accountOwner = authenticated ? (telegramSignedIn ? 'telegram' : session?.user.uid) : undefined;
   const account = accountOwner && loadedAccount?.owner === accountOwner ? loadedAccount.status : null;
   const accountError = Boolean(accountOwner && accountErrorFor === accountOwner);
+  const isGuestSession = Boolean(!telegramSignedIn && (session?.user.isAnonymous || account?.isGuest));
   const readyApp = Boolean(account?.profileReady && (account.allowed || account.reason === 'expired'));
+
+  useEffect(() => {
+    if (telegramSignedIn !== false || session !== null || guestExplicitAuth || guestSignInAttempted) return;
+    setGuestSignInAttempted(true);
+    void ensureGuestSession().catch(() => {
+      setGuestExplicitAuth(true);
+    });
+  }, [telegramSignedIn, session, guestExplicitAuth, guestSignInAttempted]);
+
+  useEffect(() => {
+    const onGuestLimit = (event: Event) => {
+      const detail = (event as CustomEvent<{ code?: string }>).detail;
+      setGuestUpgradeReason(detail?.code === 'GUEST_AI_DISABLED' ? 'disabled' : 'limit');
+    };
+    window.addEventListener(GUEST_AI_LIMIT_EVENT, onGuestLimit);
+    return () => window.removeEventListener(GUEST_AI_LIMIT_EVENT, onGuestLimit);
+  }, []);
   const chosenLanguage = languageChoice && languageChoice.owner === accountOwner ? languageChoice.language : undefined;
   const lang = chosenLanguage ?? account?.language ?? siteLang;
   const id = lang === 'id';
@@ -265,6 +293,11 @@ export function WebAccount() {
     if (account?.language && accountOwner) setLanguageChoice({ owner: accountOwner, language: id ? 'en' : 'id' });
     else toggleSiteLanguage();
   };
+
+  useEffect(() => {
+    setAppCheckTokenReader(readAppCheckToken);
+    return () => setAppCheckTokenReader(undefined);
+  }, []);
 
   useEffect(() => onAuthStateChanged(webAuth, (user) => {
     setSession(user ? { user, verified: user.emailVerified } : null);
@@ -321,13 +354,32 @@ export function WebAccount() {
   }, [session, telegramSignedIn, accountOwner, loadAccount]);
 
   useEffect(() => {
+    if (!isGuestSession || !account || account.profileReady || !accountOwner) return;
+    if (guestAutoOnboardedFor.current === accountOwner) return;
+    guestAutoOnboardedFor.current = accountOwner;
+    void api.onboard({
+      skipped: true,
+      language: lang,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta'
+    }).then(() => loadAccount()).catch(() => {});
+  }, [isGuestSession, account, accountOwner, lang, loadAccount]);
+
+  useEffect(() => {
     webAuth.languageCode = lang;
-    if (!readyApp) document.documentElement.lang = lang;
+    if (!readyApp) {
+      document.documentElement.lang = lang;
+      document.title = mode === 'reset'
+        ? (lang === 'id' ? 'Reset sandi · kalre' : 'Reset password · kalre')
+        : mode === 'signup'
+          ? (lang === 'id' ? 'Buat akun · kalre' : 'Create account · kalre')
+          : (lang === 'id' ? 'Masuk · kalre' : 'Sign in · kalre');
+    }
     if (account?.language) saveAppLanguage(lang);
-  }, [lang, readyApp, account?.language]);
+  }, [lang, readyApp, account?.language, mode]);
 
   const wantsDemoHandoff = demoHandoffRequested(location.search);
-  const hasDemoHandoff = wantsDemoHandoff && Boolean(readDemoHandoff());
+  const demoHandoffData = wantsDemoHandoff ? readDemoHandoff() : null;
+  const hasDemoHandoff = Boolean(demoHandoffData);
   const preservedParams = new URLSearchParams();
   if (wantsDemoHandoff) preservedParams.set(DEMO_HANDOFF_PARAM, '1');
   const preservedSearch = preservedParams.toString();
@@ -342,8 +394,26 @@ export function WebAccount() {
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const password = String(new FormData(event.currentTarget).get('password') ?? '');
-    if (mode === 'signup' && isDisposableEmailClient(email)) {
+    const formData = new FormData(event.currentTarget);
+    const trimmedEmail = email.trim();
+    const password = String(formData.get('password') ?? '');
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError(id ? 'Masukkan alamat email yang valid.' : 'Enter a valid email address.');
+      return;
+    }
+    if (mode !== 'reset' && !password) {
+      setError(id ? 'Masukkan kata sandimu.' : 'Enter your password.');
+      return;
+    }
+    if (mode === 'signup' && password.length < 8) {
+      setError(id ? 'Gunakan kata sandi minimal 8 karakter.' : 'Choose a password of at least 8 characters.');
+      return;
+    }
+    if (mode === 'signup' && !formData.get('acceptTerms')) {
+      setError(id ? 'Setujui ketentuan dan informasi privasi terlebih dahulu.' : 'Please agree to the terms and privacy information.');
+      return;
+    }
+    if (mode === 'signup' && isDisposableEmailClient(trimmedEmail)) {
       setError(id
         ? 'Email sementara tidak bisa dipakai. Gunakan email pribadi atau kerja yang aktif.'
         : 'Disposable email addresses are not allowed. Use a personal or work email.');
@@ -351,17 +421,29 @@ export function WebAccount() {
     }
     void run(async () => {
       if (mode === 'reset') {
-        await sendPasswordResetEmail(webAuth, email, accountLink);
+        await sendPasswordResetEmail(webAuth, trimmedEmail, accountLink);
         setNotice(id ? 'Jika email terdaftar, tautan reset sudah dikirim.' : 'If this email is registered, a reset link has been sent.');
       } else if (mode === 'signup') {
-        const { user } = await createUserWithEmailAndPassword(webAuth, email, password);
+        const { user } = await createUserWithEmailAndPassword(webAuth, trimmedEmail, password);
         void sendEmailVerification(user, accountLink).catch(() => {});
       } else {
-        await signInWithEmailAndPassword(webAuth, email, password);
+        await signInWithEmailAndPassword(webAuth, trimmedEmail, password);
       }
     });
   };
-  const switchMode = (next: typeof mode) => { setMode(next); setError(''); setNotice(''); };
+  const switchMode = (next: typeof mode) => {
+    setMode(next);
+    setError('');
+    setNotice('');
+    const url = new URL(location.href);
+    if (next === 'signin') {
+      url.searchParams.delete('mode');
+      url.searchParams.delete(DEMO_HANDOFF_PARAM);
+    } else if (next === 'signup') {
+      url.searchParams.set('mode', 'signup');
+    }
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  };
   const finishTelegramLogin = useCallback(() => {
     try { localStorage.setItem('kalre_tg_hint', '1'); } catch { /* ignore */ }
     setBrowserToken(undefined);
@@ -374,6 +456,7 @@ export function WebAccount() {
     forgetDraftProfile();
     clearDemoHandoff();
     setShowFullSetup(false);
+    setGuestExplicitAuth(true);
     try { localStorage.removeItem('kalre_tg_hint'); } catch { /* ignore */ }
     if (telegramSignedIn) {
       await api.logoutTelegramBrowser();
@@ -387,7 +470,61 @@ export function WebAccount() {
   }); };
 
   if (readyApp) {
-    return <App key={accountOwner} initialLanguage={lang} onSignOut={logout} onAccessChange={loadAccount} />;
+    return (
+      <>
+        {isGuestSession && (
+          <div
+            role="status"
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 90,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              padding: '8px 14px',
+              background: 'var(--accent-soft, #eef2ff)',
+              color: 'var(--text, #111827)',
+              borderBottom: '1px solid var(--border, rgba(0,0,0,0.08))',
+              fontSize: 13
+            }}
+          >
+            <span>
+              {id
+                ? `Sesi Tamu · ${Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0))} pratinjau AI gratis tersisa`
+                : `Guest Session · ${Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0))} free AI preview left`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setGuestUpgradeReason('banner')}
+              style={{
+                border: 0,
+                borderRadius: 999,
+                padding: '5px 12px',
+                fontSize: 12,
+                fontWeight: 600,
+                background: 'var(--accent, #111827)',
+                color: '#fff',
+                cursor: 'pointer'
+              }}
+            >
+              {id ? 'Simpan Progres / Daftar' : 'Save Progress / Sign Up'}
+            </button>
+          </div>
+        )}
+        <App key={accountOwner} initialLanguage={lang} onSignOut={logout} onAccessChange={loadAccount} />
+        {guestUpgradeReason && (
+          <GuestUpgradeModal
+            lang={lang}
+            reason={guestUpgradeReason}
+            onClose={() => setGuestUpgradeReason(null)}
+            onUpgraded={loadAccount}
+          />
+        )}
+      </>
+    );
   }
 
   return <div className="public-site account-page">
@@ -395,7 +532,26 @@ export function WebAccount() {
     <BrandBackdropSlot className="ds-auth-stage">
       <main className="page-width account-main">
         {wantsDemoHandoff && !hasDemoHandoff && <StatusBanner tone="info">{demoHandoffWarning(lang)}</StatusBanner>}
-        {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) ? (
+        {hasDemoHandoff && demoHandoffData && (
+          <div className="ds-auth-card" style={{ marginBottom: 10 }}>
+            <StatusBanner tone="info">
+              {(() => {
+                const parts: string[] = [];
+                if (demoHandoffData.budgetIdr != null) {
+                  parts.push(`≤ Rp${Math.round(demoHandoffData.budgetIdr / 1000)}${id ? 'rb' : 'k'}`);
+                }
+                if (demoHandoffData.minProteinG != null) {
+                  parts.push(`≥ ${demoHandoffData.minProteinG} g protein`);
+                }
+                const summary = parts.join(' · ');
+                return id
+                  ? `Batas dari demo siap dibawa${summary ? `: ${summary}` : ''}.`
+                  : `Demo limits ready to carry over${summary ? `: ${summary}` : ''}.`;
+              })()}
+            </StatusBanner>
+          </div>
+        )}
+        {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) || (!authenticated && !guestExplicitAuth) ? (
           <SurfaceCard className="ds-auth-card">
             <p role="status" style={{ margin: 0, textAlign: 'center', color: 'var(--muted)' }}>
               {id ? 'Memuat akun…' : 'Loading your account…'}
@@ -458,7 +614,6 @@ export function WebAccount() {
               <a className="ds-back-pill" href="/landing" onClick={onSpaLinkClick('/landing')}>
                 <ArrowLeft size={15} aria-hidden="true" />{id ? 'Beranda' : 'Home'}
               </a>
-              <BrandMark size="sm" />
               <h1 id="account-title">
                 {mode === 'reset'
                   ? (id ? 'Reset kata sandi.' : 'Reset your password.')
@@ -498,7 +653,7 @@ export function WebAccount() {
               </div>
             )}
 
-            <form className="account-form" onSubmit={submit}>
+            <form className="account-form" noValidate onSubmit={submit}>
               <label>
                 Email
                 <input
@@ -553,7 +708,7 @@ export function WebAccount() {
               )}
               {mode === 'signup' && (
                 <label className="terms-check">
-                  <input type="checkbox" required />
+                  <input type="checkbox" name="acceptTerms" required />
                   <span>
                     {id
                       ? <>Saya menyetujui <a href="/terms" onClick={onSpaLinkClick('/terms')}>ketentuan</a> dan telah membaca <a href="/privacy" onClick={onSpaLinkClick('/privacy')}>informasi privasi</a>.</>

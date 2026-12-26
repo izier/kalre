@@ -1400,4 +1400,178 @@ export class FirestoreRepository implements KalreRepository {
       paymentsCount: paymentsSnap.data().count
     };
   }
+
+  async consumeGuestDeviceQuota(
+    keys: string[],
+    uid: string,
+    now: Date,
+    limit = 1,
+    ttlDays = 180
+  ): Promise<{ allowed: boolean; blockedKey?: string }> {
+    if (!keys.length) return { allowed: true };
+    const nowIso = now.toISOString();
+    const expiresAt = new Date(now.getTime() + ttlDays * 86_400_000).toISOString();
+    const refs = keys.map((key) => this.db.collection('guest_device_quotas').doc(key));
+    return this.db.runTransaction(async (tx) => {
+      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+      for (let i = 0; i < snaps.length; i++) {
+        const snap = snaps[i]!;
+        if (!snap.exists) continue;
+        const data = snap.data() as { uses?: number; expiresAt?: string } | undefined;
+        const expired = data?.expiresAt ? Date.parse(data.expiresAt) <= now.getTime() : false;
+        if (!expired && (data?.uses ?? 0) >= limit) {
+          return { allowed: false, blockedKey: keys[i] };
+        }
+      }
+      for (let i = 0; i < refs.length; i++) {
+        const snap = snaps[i]!;
+        const data = snap.exists ? (snap.data() as { uses?: number; expiresAt?: string; createdAt?: string }) : undefined;
+        const expired = data?.expiresAt ? Date.parse(data.expiresAt) <= now.getTime() : false;
+        const nextUses = expired ? 1 : (data?.uses ?? 0) + 1;
+        tx.set(refs[i]!, {
+          key: keys[i],
+          uses: nextUses,
+          lastUid: uid,
+          createdAt: expired || !data?.createdAt ? nowIso : data.createdAt,
+          updatedAt: nowIso,
+          expiresAt
+        });
+      }
+      return { allowed: true };
+    });
+  }
+
+  async releaseGuestDeviceQuota(keys: string[], uid: string, now: Date): Promise<void> {
+    if (!keys.length) return;
+    const nowIso = now.toISOString();
+    const refs = keys.map((key) => this.db.collection('guest_device_quotas').doc(key));
+    await this.db.runTransaction(async (tx) => {
+      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+      for (let i = 0; i < refs.length; i++) {
+        const snap = snaps[i]!;
+        if (!snap.exists) continue;
+        const data = snap.data() as { uses?: number; lastUid?: string } | undefined;
+        if (data?.lastUid !== uid) continue;
+        const nextUses = Math.max(0, (data?.uses ?? 0) - 1);
+        tx.update(refs[i]!, { uses: nextUses, updatedAt: nowIso });
+      }
+    });
+  }
+
+  async consumeGuestAiUse(userId: string, now: Date, limit = 1): Promise<{ allowed: boolean; used: number }> {
+    const userRef = this.userDoc(userId);
+    const nowIso = now.toISOString();
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const data = snap.exists ? (snap.data() as UserProfile) : undefined;
+      const used = Math.max(0, data?.guestAiUsed ?? 0);
+      if (used >= limit) {
+        return { allowed: false, used };
+      }
+      const nextUsed = used + 1;
+      if (snap.exists) {
+        tx.update(userRef, { guestAiUsed: nextUsed, lastActiveAt: nowIso, updatedAt: nowIso });
+      } else {
+        tx.set(userRef, {
+          telegramId: userId,
+          language: 'id',
+          timezone: 'Asia/Jakarta',
+          isGuest: true,
+          tier: 'guest',
+          guestAiUsed: nextUsed,
+          lastActiveAt: nowIso,
+          onboardingStep: 'language',
+          chatMode: 'default',
+          reminders: {
+            enabled: false, breakfast: '07:30', lunch: '12:30', dinner: '19:00',
+            eveningCheckin: '21:00', weeklyReviewDay: 0, weeklyReviewTime: '20:00', lastSent: {}
+          },
+          createdAt: nowIso,
+          updatedAt: nowIso
+        });
+      }
+      return { allowed: true, used: nextUsed };
+    });
+  }
+
+  async releaseGuestAiUse(userId: string, now: Date): Promise<void> {
+    const userRef = this.userDoc(userId);
+    const nowIso = now.toISOString();
+    await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists) return;
+      const data = snap.data() as UserProfile;
+      const used = Math.max(0, data.guestAiUsed ?? 0);
+      if (used <= 0) return;
+      tx.update(userRef, { guestAiUsed: used - 1, updatedAt: nowIso });
+    });
+  }
+
+  async touchUserLastActive(userId: string, nowIso: string): Promise<void> {
+    const userRef = this.userDoc(userId);
+    await userRef.set({ lastActiveAt: nowIso }, { merge: true });
+  }
+
+  async listInactiveGuestUsers(cutoffIso: string, limit = 100): Promise<UserProfile[]> {
+    const snap = await this.db
+      .collection('users')
+      .where('isGuest', '==', true)
+      .where('lastActiveAt', '<', cutoffIso)
+      .limit(limit)
+      .get();
+    return snap.docs
+      .map((doc) => doc.data() as UserProfile)
+      .filter((u) => u.isGuest === true && u.tier !== 'free' && u.tier !== 'paid');
+  }
+
+  async mergeGuestAccountData(
+    guestAccountId: string,
+    targetAccountId: string,
+    nowIso: string
+  ): Promise<{ foodLogs: number; activityLogs: number; weightLogs: number; savedMeals: number }> {
+    if (guestAccountId === targetAccountId) {
+      return { foodLogs: 0, activityLogs: 0, weightLogs: 0, savedMeals: 0 };
+    }
+    const srcRef = this.userDoc(guestAccountId);
+    const dstRef = this.userDoc(targetAccountId);
+    const counts = { foodLogs: 0, activityLogs: 0, weightLogs: 0, savedMeals: 0 };
+
+    const copyCollection = async (
+      name: 'foodLogs' | 'activityLogs' | 'weightLogs' | 'savedMeals' | 'diaryDays',
+      patch?: (data: Record<string, unknown>) => Record<string, unknown>
+    ) => {
+      const snap = await srcRef.collection(name).get();
+      if (snap.empty) return 0;
+      let copied = 0;
+      const batch = this.db.batch();
+      for (const doc of snap.docs) {
+        const targetDoc = dstRef.collection(name).doc(doc.id);
+        const existing = await targetDoc.get();
+        if (existing.exists) continue;
+        const payload = patch ? patch(doc.data() as Record<string, unknown>) : doc.data();
+        batch.set(targetDoc, stripUndefined(payload));
+        copied++;
+      }
+      if (copied > 0) await batch.commit();
+      return copied;
+    };
+
+    counts.foodLogs = await copyCollection('foodLogs', (d) => ({ ...d, telegramId: targetAccountId }));
+    counts.activityLogs = await copyCollection('activityLogs', (d) => ({ ...d, telegramId: targetAccountId }));
+    counts.weightLogs = await copyCollection('weightLogs');
+    counts.savedMeals = await copyCollection('savedMeals');
+    await copyCollection('diaryDays');
+
+    const linksSnap = await this.db.collection('accountLinks').where('accountId', '==', guestAccountId).get();
+    if (!linksSnap.empty) {
+      const batch = this.db.batch();
+      for (const doc of linksSnap.docs) batch.delete(doc.ref);
+      await batch.commit();
+    }
+    await this.db.collection('aiQuotas').doc(guestAccountId).delete().catch(() => {});
+    await this.db.collection('allowedUsers').doc(`id_${guestAccountId}`).delete().catch(() => {});
+    await dstRef.set({ updatedAt: nowIso, lastActiveAt: nowIso }, { merge: true });
+    await this.db.recursiveDelete(srcRef);
+    return counts;
+  }
 }

@@ -25,8 +25,18 @@ describe('nutrition service', () => {
     expect(loseMale.bmr).toBe(1709);
     expect(loseMale.tdee).toBe(2851);
     expect(loseMale.calories).toBe(2351);
-    expect(loseMale.proteinG).toBe(60);
+    expect(loseMale.proteinG).toBe(90);
     expect(loseMale.method).toBe('eer-2023');
+
+    const maintainMale = calculateDailyTargets({
+      gender: 'male',
+      age: 28,
+      heightCm: 175,
+      weightKg: 75,
+      activityLevel: 'moderate',
+      goal: 'maintain'
+    });
+    expect(maintainMale.proteinG).toBe(75);
 
     const floorFemale = calculateDailyTargets({
       gender: 'female',

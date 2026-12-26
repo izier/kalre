@@ -88,7 +88,7 @@ export function PublicSite() {
               <>
                 <p>
                   {id
-                    ? 'Kalre adalah layanan pencatatan makanan, aktivitas, dan berat badan untuk pengguna berusia 19 tahun ke atas. Estimasi nutrisi dan konsultasi bersifat edukatif.'
+                    ? 'Kalre adalah layanan pencatatan makanan, aktivitas, dan berat badan untuk pengguna berusia 19 tahun ke atas. Estimasi nutrisi dan tanya jawab bersifat edukatif.'
                     : 'Kalre is a food, activity, and weight tracking service for adults aged 19 and over. Nutrition estimates and Q&A are educational.'}
                 </p>
                 <p>

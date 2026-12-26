@@ -9,7 +9,14 @@ import { roundMacro } from './nutrition.js';
 import { referenceFoodById } from './referenceFoods.js';
 import { mealPortionGuidance, mealProgressGuidance, type PlanningProgress } from './planningProgress.js';
 
-type CatalogFood = { id: number; tags: readonly FoodTag[]; maxGramsPerDay: number; maxGramsPerMeal?: number; seasoning?: true };
+type CatalogFood = {
+  id: number;
+  tags: readonly FoodTag[];
+  maxGramsPerDay: number;
+  maxGramsPerMeal?: number;
+  minGramsPerMeal?: number;
+  seasoning?: true;
+};
 type MealContext = {
   dietaryPreferences: string;
   goal?: string;
@@ -23,23 +30,23 @@ type GenerateJson = (prompt: string, schema: object) => Promise<unknown>;
 
 // Single ingredients. Check the actual product and preparation separately.
 const catalog: CatalogFood[] = [
-  { id: 169757, tags: ['rice'], maxGramsPerDay: 1300, maxGramsPerMeal: 420 },
-  { id: 170438, tags: ['potato'], maxGramsPerDay: 1000, maxGramsPerMeal: 400 },
-  { id: 169999, tags: ['corn'], maxGramsPerDay: 800, maxGramsPerMeal: 350 },
-  { id: 171477, tags: ['chicken', 'meat'], maxGramsPerDay: 460 },
-  { id: 172475, tags: ['soy', 'legume'], maxGramsPerDay: 460 },
-  { id: 172421, tags: ['legume'], maxGramsPerDay: 480 },
-  { id: 173424, tags: ['egg'], maxGramsPerDay: 210 },
-  { id: 171265, tags: ['milk'], maxGramsPerDay: 350 },
-  { id: 169967, tags: ['broccoli'], maxGramsPerDay: 300 },
-  { id: 170394, tags: ['carrot'], maxGramsPerDay: 300 },
-  { id: 173944, tags: ['banana'], maxGramsPerDay: 150 },
-  { id: 171705, tags: ['avocado'], maxGramsPerDay: 220 },
-  { id: 171413, tags: ['oliveOil'], maxGramsPerDay: 70, maxGramsPerMeal: 35, seasoning: true },
-  { id: 171015, tags: ['palmOil'], maxGramsPerDay: 45, maxGramsPerMeal: 18, seasoning: true },
-  { id: 172467, tags: ['soy', 'legume'], maxGramsPerDay: 390 },
-  { id: 168484, tags: ['sweetPotato'], maxGramsPerDay: 900, maxGramsPerMeal: 380 },
-  { id: 168463, tags: ['spinach'], maxGramsPerDay: 300 },
+  { id: 169757, tags: ['rice'], maxGramsPerDay: 1100, maxGramsPerMeal: 350, minGramsPerMeal: 100 },
+  { id: 170438, tags: ['potato'], maxGramsPerDay: 700, maxGramsPerMeal: 300, minGramsPerMeal: 100 },
+  { id: 169999, tags: ['corn'], maxGramsPerDay: 500, maxGramsPerMeal: 250, minGramsPerMeal: 80 },
+  { id: 171477, tags: ['chicken', 'meat'], maxGramsPerDay: 460, maxGramsPerMeal: 220, minGramsPerMeal: 60 },
+  { id: 172475, tags: ['soy', 'legume'], maxGramsPerDay: 400, maxGramsPerMeal: 200, minGramsPerMeal: 60 },
+  { id: 172421, tags: ['legume'], maxGramsPerDay: 420, maxGramsPerMeal: 240, minGramsPerMeal: 80 },
+  { id: 173424, tags: ['egg'], maxGramsPerDay: 200, maxGramsPerMeal: 150, minGramsPerMeal: 50 },
+  { id: 171265, tags: ['milk'], maxGramsPerDay: 350, maxGramsPerMeal: 250, minGramsPerMeal: 100 },
+  { id: 169967, tags: ['broccoli'], maxGramsPerDay: 240, maxGramsPerMeal: 180, minGramsPerMeal: 50 },
+  { id: 170394, tags: ['carrot'], maxGramsPerDay: 220, maxGramsPerMeal: 150, minGramsPerMeal: 50 },
+  { id: 173944, tags: ['banana'], maxGramsPerDay: 150, maxGramsPerMeal: 150, minGramsPerMeal: 60 },
+  { id: 171705, tags: ['avocado'], maxGramsPerDay: 180, maxGramsPerMeal: 120, minGramsPerMeal: 50 },
+  { id: 171413, tags: ['oliveOil'], maxGramsPerDay: 60, maxGramsPerMeal: 28, seasoning: true },
+  { id: 171015, tags: ['palmOil'], maxGramsPerDay: 40, maxGramsPerMeal: 15, seasoning: true },
+  { id: 172467, tags: ['soy', 'legume'], maxGramsPerDay: 320, maxGramsPerMeal: 150, minGramsPerMeal: 45 },
+  { id: 168484, tags: ['sweetPotato'], maxGramsPerDay: 550, maxGramsPerMeal: 250, minGramsPerMeal: 80 },
+  { id: 168463, tags: ['spinach'], maxGramsPerDay: 220, maxGramsPerMeal: 160, minGramsPerMeal: 50 },
   { id: 170499, tags: ['shallot'], maxGramsPerDay: 60, maxGramsPerMeal: 25, seasoning: true },
   { id: 169230, tags: ['garlic'], maxGramsPerDay: 24, maxGramsPerMeal: 10, seasoning: true },
   { id: 169231, tags: ['ginger'], maxGramsPerDay: 24, maxGramsPerMeal: 10, seasoning: true },
@@ -131,6 +138,9 @@ function validateMeal(mealType: MealType, draft: z.infer<typeof ingredientsDraft
     if (dailyGrams > food.maxGramsPerDay || grams > (food.maxGramsPerMeal ?? 650)) {
       throw new InvalidMealDraft('An ingredient exceeds its portion limit.');
     }
+    if (food.minGramsPerMeal && grams < food.minGramsPerMeal) {
+      throw new InvalidMealDraft('An ingredient is below a realistic serving size.');
+    }
     gramsByFood.set(id, dailyGrams);
     return ingredientLabel(referenceFoodById(id, grams, context.lang), food, context);
   });
@@ -218,7 +228,8 @@ function refinePortions(draft: z.infer<typeof dayDraft>, target: DailyTargets, f
     const maxPerMeal = food.maxGramsPerMeal ?? 650;
     const fractions = portions.map(({ grams }) => grams / original);
     const max = Math.floor(Math.min(food.maxGramsPerDay, maxPerMeal / Math.max(...fractions)));
-    const min = Math.min(max, Math.max(portions.length, Math.round(original * 0.2)));
+    const minFloor = (food.minGramsPerMeal ?? 1) * portions.length;
+    const min = Math.min(max, Math.max(minFloor, Math.round(original * 0.4)));
     const reference = referenceFoodById(id, 100, 'en');
     const relativeNutrition = nutrientKeys.map((key) => reference[key] / (100 * Math.max(1, target[key])));
     return { portions, fractions, maxPerMeal, min, max, relativeNutrition, grams: Math.min(max, original) };

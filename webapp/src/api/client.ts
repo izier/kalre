@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { getDeviceIdentity } from '../utils/deviceIdentity';
 import type { AiQuotaStatus, AiUsageSummary, BarcodeProduct, DiaryCoverage, DiaryDay, FoodEvidence, FoodItem, GoalPace, Language, LinkedProvidersSummary, MealPlan, NutritionOverride, RepeatMealRequest, SavedMeal } from '../../../backend/src/types/domain';
 export type { GoalPace } from '../../../backend/src/types/domain';
 import type { IapStore, PppCatalog } from '../../../backend/src/types/billing';
@@ -376,8 +377,13 @@ export interface MealCheckPilot { profiles: number; triedCheck: number; repeatCh
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? (Capacitor.isNativePlatform() ? 'https://kalre.web.app' : '')).replace(/\/$/, '');
 let browserToken: (() => Promise<string>) | undefined;
+let appCheckTokenReader: (() => Promise<string>) | undefined;
 let sessionVersion = 0;
 let budgetVersion = 0;
+
+export function setAppCheckTokenReader(reader?: () => Promise<string>) {
+  appCheckTokenReader = reader;
+}
 const pendingBudgetReads = new Map<string, Promise<BudgetStatus>>();
 
 function invalidateBudgetReads() {
@@ -396,8 +402,10 @@ export interface AccountStatus {
   language?: 'id' | 'en';
   allowed: boolean;
   expiresAt: string | null;
-  source: AllowedUserRecord['source'] | null;
+  source: AllowedUserRecord['source'] | 'guest' | null;
   reason: 'not_allowed' | 'expired' | 'revoked' | null;
+  isGuest?: boolean;
+  tier?: 'guest' | 'free' | 'paid';
   unverifiedEmail?: boolean;
   quickSetupSkipped?: boolean;
   aiQuota?: AiQuotaStatus;
@@ -551,19 +559,31 @@ async function requestIdentity() {
   return { initData, token };
 }
 
+export const GUEST_AI_LIMIT_EVENT = 'kalre:guest-ai-limit';
+
 async function request<T>(path: string, init?: RequestInit, identity?: Awaited<ReturnType<typeof requestIdentity>>): Promise<T> {
   const { initData, token } = identity ?? await requestIdentity();
+  const [device, appCheckToken] = await Promise.all([
+    getDeviceIdentity().catch(() => ({ token: '', fingerprint: '' })),
+    appCheckTokenReader ? appCheckTokenReader().catch(() => '') : Promise.resolve('')
+  ]);
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
       ...(initData ? { 'X-Telegram-Init-Data': initData } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(device.token ? { 'X-Device-Token': device.token } : {}),
+      ...(device.fingerprint ? { 'X-Device-Fingerprint': device.fingerprint } : {}),
+      ...(appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}),
       ...(init?.headers ?? {})
     }
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string; reason?: string };
+    if (typeof window !== 'undefined' && (err.code === 'GUEST_AI_LIMIT_REACHED' || err.code === 'GUEST_AI_DISABLED')) {
+      window.dispatchEvent(new CustomEvent(GUEST_AI_LIMIT_EVENT, { detail: { code: err.code, message: err.error } }));
+    }
     throw new ApiError(err.error || `Request failed (${res.status})`, err.code, err.reason, res.status);
   }
   if (init?.method && init.method !== 'GET' &&
@@ -603,6 +623,14 @@ async function getFoodBudget(signal?: AbortSignal, dateKey?: string): Promise<Bu
 }
 
 export const api = {
+  upgradeGuestAccount: () => request<{ ok: boolean; isGuest: boolean; tier: string; uid: string; allowed: boolean; expiresAt: string | null }>(
+    '/api/account/guest-upgrade',
+    { method: 'POST', body: '{}' }
+  ),
+  mergeGuestAccount: (guestIdToken: string) => request<{ ok: boolean; merged: { foodLogs: number; activityLogs: number; weightLogs: number; savedMeals: number } }>(
+    '/api/account/guest-merge',
+    { method: 'POST', body: JSON.stringify({ guestIdToken }) }
+  ),
   getAdminAiUsage: () => request<AiUsageSummary>('/api/admin/ai-usage'),
   getMealCheckPilot: () => request<MealCheckPilot>('/api/admin/meal-check-pilot'),
   checkMeal: (input: { text: string; context?: string } | { imageBase64: string }, dateKey: string) => request<MealCheckResult>('/api/meal-check', {

@@ -71,9 +71,9 @@ a { color: inherit; }
 .account-card { width: min(100%, 450px); margin-inline: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-card); padding: clamp(20px, 4vw, 36px); box-shadow: var(--shadow); }
 .account-card-wide { width: min(100%, 690px); }
 .account-card > p, .trial-expired > p { color: var(--muted); margin-block: 12px 18px; overflow-wrap: anywhere; }
-.account-form { display: grid; gap: 14px; margin-top: 19px; }
-.account-form label { display: grid; gap: 5px; color: var(--text); font-size: 14px; font-weight: 700; }
-.account-form input:not([type='checkbox'], [type='radio']), .account-form select { width: 100%; min-width: 0; min-height: 45px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-muted); color: var(--text); }
+.account-form { display: grid; gap: 10px; margin-top: 10px; }
+.account-form label { display: grid; gap: 4px; color: var(--text); font-size: 13.5px; font-weight: 700; }
+.account-form input:not([type='checkbox'], [type='radio']), .account-form select { width: 100%; min-width: 0; min-height: 41px; padding: 7px 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-muted); color: var(--text); }
 .account-form input:not([type='checkbox'], [type='radio']):focus, .account-form select:focus { background: var(--surface); border-color: var(--text); outline: 2px solid var(--primary); outline-offset: 1px; }
 .terms-check { grid-template-columns: auto 1fr; align-items: start; font-weight: 550 !important; }
 .terms-check input { margin-top: 3px; accent-color: var(--brand-orange); }
@@ -94,11 +94,11 @@ a { color: inherit; }
 .trial-expired { max-width: 910px; margin-inline: auto; }
 .trial-expired .account-form { max-width: 410px; }
 
-.telegram-login-option { margin-top: 20px; }
-.oauth-stack { display: grid; gap: 9px; }
+.telegram-login-option { margin-top: 10px; }
+.oauth-stack { display: grid; gap: 7px; }
 .telegram-login-option .site-button { width: 100%; background: var(--surface); border-color: var(--border-strong); color: var(--text); border-radius: var(--radius-control); }
 .telegram-login-option .site-button:hover { background: var(--surface-muted); border-color: var(--text); }
-.telegram-login-option p { display: flex; align-items: center; gap: 9px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.telegram-login-option p { display: flex; align-items: center; gap: 9px; margin-top: 8px; color: var(--muted); font-size: 12.5px; }
 .telegram-login-option p::before, .telegram-login-option p::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .telegram-login-card h1 { font-size: clamp(29px, 5.7vw, 43px); }
 .telegram-login-card .back-link { color: var(--auth-accent-text); }

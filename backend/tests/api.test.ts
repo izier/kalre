@@ -19,12 +19,12 @@ function createTestServer() {
           const firstStarch = text.includes('Previous meals:') ? 170438 : 169757;
           const meals = ['breakfast', 'lunch', 'dinner'].map((mealType, index) => ({
             mealType, ingredients: [
-              { id: index ? 169757 : firstStarch, grams: [300, 445, 425][index] },
-              { id: 171477, grams: [25, 40, 35][index] },
+              { id: index ? 169757 : firstStarch, grams: [280, 320, 300][index] },
+              { id: 171477, grams: [60, 60, 60][index] },
               { id: 170394, grams: 80 }, { id: text.includes('"region":"ID"') ? 171015 : 171413, grams: 15 }
             ]
           }));
-          meals.push({ mealType: 'snack', ingredients: [{ id: 171705, grams: 130 }] });
+          meals.push({ mealType: 'snack', ingredients: [{ id: 171705, grams: 110 }] });
           return { text: JSON.stringify({ days: days.map(() => ({ meals })) }) };
         }
         if (text.startsWith('Compose one practical')) {
@@ -74,7 +74,7 @@ function createTestServer() {
                   dayLabel: 'Day 1',
                   totalCalories: 2000,
                   meals: ['breakfast', 'lunch', 'dinner', 'snack'].map((mealType) => ({
-                    mealType, title: 'Chicken Bowl', description: 'Chicken and rice', proteinG: 15, carbsG: 91, fatG: 16
+                    mealType, title: 'Chicken Bowl', description: 'Chicken and rice', proteinG: 22, carbsG: 84, fatG: 16
                   }))
                 }
               ],

@@ -62,7 +62,7 @@ const DISH_PRESETS: DishPreset[] = [
       { source: 'TKPI', nameEn: 'Steamed rice', nameId: 'Nasi putih', grams: 180, kcal: 234 },
       { source: 'TKPI', nameEn: 'Ayam pop', nameId: 'Ayam pop', grams: 120, kcal: 212 },
       { source: 'TKPI', nameEn: 'Cassava leaves', nameId: 'Daun singkong', grams: 70, kcal: 64 },
-      { source: 'USDA', nameEn: 'Green chili sambal', nameId: 'Sambal ijo', grams: 30, kcal: 100 }
+      { source: 'TKPI', nameEn: 'Green chili sambal', nameId: 'Sambal ijo', grams: 30, kcal: 100 }
     ]
   },
   {
@@ -108,8 +108,8 @@ const CHAT_SAMPLES = [
   {
     promptEn: '1 plate nasi uduk + spicy egg + unsweetened tea',
     promptId: 'Nasi uduk 1 piring + telur balado + teh tawar',
-    line1En: 'Total: 540 kcal · 18 g protein',
-    line1Id: 'Total: 540 kkal · 18 g protein',
+    line1En: 'Total: 510 kcal · 13 g protein',
+    line1Id: 'Total: 510 kkal · 13 g protein',
     line2En: 'Saved to Breakfast',
     line2Id: 'Tersimpan ke Sarapan'
   },
@@ -135,7 +135,11 @@ export function InteractiveLandingDemo({
   const id = lang === 'id';
   const txt = siteText[lang];
   const n = (v: number) => formatNumber(v, lang);
-  const rp = (v: number) => `Rp${Math.round(v / 1000)}rb`;
+  const rp = (v: number) => `Rp${Math.round(v / 1000)}${id ? 'rb' : 'k'}`;
+  const dec = (v: number, digits = 2) => {
+    const fixed = v.toFixed(digits);
+    return id ? fixed.replace('.', ',') : fixed;
+  };
   const kcalUnit = id ? 'kkal' : 'kcal';
 
   const [mode, setMode] = useState<DemoMode>('log');
@@ -195,15 +199,24 @@ export function InteractiveLandingDemo({
 
   const activeStep = steps.find((s) => s.mode === mode) ?? steps[0]!;
   const activeDish = DISH_PRESETS[dishIdx] ?? DISH_PRESETS[0]!;
+  const scaledItems = useMemo(
+    () =>
+      activeDish.items.map((item) => ({
+        ...item,
+        scaledGrams: Math.round(item.grams * portion),
+        scaledKcal: Math.round(item.kcal * portion)
+      })),
+    [activeDish, portion]
+  );
   const totals = useMemo(
     () => ({
-      kcal: Math.round(activeDish.kcal * portion),
+      kcal: scaledItems.reduce((sum, item) => sum + item.scaledKcal, 0),
       protein: Math.round(activeDish.protein * portion),
       carbs: Math.round(activeDish.carbs * portion),
       fat: Math.round(activeDish.fat * portion),
       fiber: Math.round(activeDish.fiber * portion)
     }),
-    [activeDish, portion]
+    [activeDish, portion, scaledItems]
   );
 
   const remaining = Math.max(0, 2000 - totals.kcal);
@@ -212,17 +225,42 @@ export function InteractiveLandingDemo({
   const ringOffset = ringCirc * (1 - Math.min(1, totals.kcal / 2000));
 
   const extraKcal = (addGravy ? 115 : 0) + (addTea ? 140 : 0);
+  const extraPriceIdr = addTea ? 5000 : 0;
+  const trimmedMinProtein = minProtein.trim();
+  const minProteinValid = trimmedMinProtein === '' || /^\d{1,3}$/.test(trimmedMinProtein);
+  const parsedMinProtein = minProteinValid && trimmedMinProtein !== '' ? Number(trimmedMinProtein) : 0;
+  const effectiveMinProtein = Math.min(200, Math.max(0, parsedMinProtein));
+  const minProteinInRange = minProteinValid && (trimmedMinProtein === '' || parsedMinProtein <= 200);
+
+  const qualifyingOptions = useMemo(
+    () =>
+      LUNCH_OPTIONS.filter(
+        (o) => o.priceIdr + extraPriceIdr <= budget && o.proteinG >= effectiveMinProtein
+      ),
+    [budget, effectiveMinProtein, extraPriceIdr]
+  );
+
   const bestOption = useMemo(() => {
-    const within = LUNCH_OPTIONS.filter((o) => o.priceIdr <= budget);
-    const pool = within.length > 0 ? within : LUNCH_OPTIONS;
-    return pool.reduce((best, cur) => (cur.proteinG > best.proteinG ? cur : best), pool[0]!);
-  }, [budget]);
+    if (qualifyingOptions.length === 0) return null;
+    return qualifyingOptions.reduce(
+      (best, cur) => (cur.proteinG > best.proteinG ? cur : best),
+      qualifyingOptions[0]!
+    );
+  }, [qualifyingOptions]);
+
+  const closestOption = useMemo(
+    () =>
+      LUNCH_OPTIONS.reduce(
+        (best, cur) => (cur.proteinG > best.proteinG ? cur : best),
+        LUNCH_OPTIONS[0]!
+      ),
+    []
+  );
 
   const carryLimitsToSignup = () => {
-    const p = Number(minProtein);
     saveDemoHandoff({
       budgetIdr: budget,
-      minProteinG: Number.isFinite(p) && p > 0 ? Math.round(p) : null,
+      minProteinG: minProteinInRange && trimmedMinProtein !== '' ? effectiveMinProtein : null,
       priority: 'protein'
     });
     const sep = signupUrl.includes('?') ? '&' : '?';
@@ -235,7 +273,7 @@ export function InteractiveLandingDemo({
       ? 2120
       : goal === 'lose'
         ? Math.round(2120 - pace * 1100)
-        : Math.round(2120 + pace * 900);
+        : Math.round(2120 + pace * 1100);
   const proteinGoal = goal === 'lose' ? 128 : goal === 'gain' ? 136 : 112;
   const weeks = Math.max(4, Math.round(4 / Math.max(0.25, pace)));
 
@@ -365,14 +403,17 @@ export function InteractiveLandingDemo({
                 </div>
 
                 <GroupedSection title={id ? 'Rincian bahan' : 'Ingredient breakdown'}>
-                  {activeDish.items.map((item) => (
+                  {scaledItems.map((item) => (
                     <div key={item.nameEn} className="lk3-ing-row">
                       <span className="lk3-ing-left">
                         <span className="lk3-src-badge">{item.source}</span>
-                        <span>{id ? item.nameId : item.nameEn}</span>
+                        <span>
+                          {id ? item.nameId : item.nameEn}{' '}
+                          <span className="lk3-ing-grams tabular-nums">({item.scaledGrams} g)</span>
+                        </span>
                       </span>
                       <span className="lk3-ing-right tabular-nums">
-                        {n(Math.round(item.kcal * portion))} {kcalUnit}
+                        {n(item.scaledKcal)} {kcalUnit}
                       </span>
                     </div>
                   ))}
@@ -410,14 +451,24 @@ export function InteractiveLandingDemo({
                     className={`lk3-addon${addTea ? ' is-active' : ''}`}
                     onClick={() => setAddTea((v) => !v)}
                   >
-                    {id ? '+ Es teh manis (+140)' : '+ Sweet iced tea (+140)'}
+                    {id ? '+ Es teh (+140 · +Rp5rb)' : '+ Iced tea (+140 · +Rp5k)'}
                   </button>
                 </div>
 
+                {bestOption === null && (
+                  <p className="lk3-nomatch-banner" role="status">
+                    {id
+                      ? `Belum ada yang cocok ≤ ${rp(budget)} dan ≥ ${effectiveMinProtein} g protein. Terdekat: ${closestOption.labelId} (${rp(closestOption.priceIdr + extraPriceIdr)}, ${closestOption.proteinG} g P).`
+                      : `No option meets ≤ ${rp(budget)} and ≥ ${effectiveMinProtein} g protein. Closest: ${closestOption.labelEn} (${rp(closestOption.priceIdr + extraPriceIdr)}, ${closestOption.proteinG} g P).`}
+                  </p>
+                )}
+
                 <GroupedSection title={id ? 'Bandingkan makan siang' : 'Ranked lunch options'}>
                   {LUNCH_OPTIONS.map((opt) => {
-                    const isBest = opt.id === bestOption.id;
-                    const within = opt.priceIdr <= budget;
+                    const effectivePrice = opt.priceIdr + extraPriceIdr;
+                    const isBest = bestOption?.id === opt.id;
+                    const withinBudget = effectivePrice <= budget;
+                    const meetsProtein = opt.proteinG >= effectiveMinProtein;
                     return (
                       <div key={opt.id} className="lk3-rank-row">
                         <div className="lk3-rank-copy">
@@ -427,10 +478,15 @@ export function InteractiveLandingDemo({
                           </div>
                           <span className="lk3-rank-meta tabular-nums">
                             {n(opt.kcal + extraKcal)} {kcalUnit} · {opt.proteinG} g P
+                            {!meetsProtein && (
+                              <span className="lk3-rank-warn">
+                                {id ? ` · kurang ${effectiveMinProtein - opt.proteinG} g P` : ` · ${effectiveMinProtein - opt.proteinG} g P short`}
+                              </span>
+                            )}
                           </span>
                         </div>
-                        <span className={`lk3-rank-price tabular-nums ${within ? 'is-ok' : 'is-over'}`}>
-                          {rp(opt.priceIdr)}
+                        <span className={`lk3-rank-price tabular-nums ${withinBudget ? 'is-ok' : 'is-over'}`}>
+                          {rp(effectivePrice)}
                         </span>
                       </div>
                     );
@@ -450,9 +506,11 @@ export function InteractiveLandingDemo({
                     <label>
                       {id ? 'Min protein (g)' : 'Min protein (g)'}
                       <input
+                        type="text"
                         inputMode="numeric"
+                        aria-invalid={!minProteinInRange}
                         value={minProtein}
-                        onChange={(e) => setMinProtein(e.target.value)}
+                        onChange={(e) => setMinProtein(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
                       />
                     </label>
                     <Button variant="primary" size="sm" onClick={carryLimitsToSignup}>
@@ -516,7 +574,7 @@ export function InteractiveLandingDemo({
                     <span className="lk3-pace-head">
                       <strong>{id ? 'Kecepatan (kg / minggu)' : 'Pace (kg / week)'}</strong>
                       <span className="tabular-nums">
-                        ±{pace.toFixed(2)} kg · ~{weeks} {id ? 'mgg' : 'wks'}
+                        ±{dec(pace)} kg · ~{weeks} {id ? 'mgg (±4 kg)' : 'wks (±4 kg)'}
                       </span>
                     </span>
                     <input

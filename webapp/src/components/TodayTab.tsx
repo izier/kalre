@@ -509,7 +509,7 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
               </span>
               <span className="hero-stat-pill">
                 <Flame size={13} aria-hidden="true" />
-                {number(data.streakDays)} {id ? 'hari beruntun' : (data.streakDays === 1 ? 'day streak' : 'days streak')}
+                {id ? `${number(data.streakDays)} hari beruntun` : `${number(data.streakDays)}-day streak`}
               </span>
             </div>
           </div>
@@ -1224,6 +1224,7 @@ export function TodayTab({ data, lang, selectedDate, dateSwitchError, onRetryDat
             return onRefresh();
           }}
           onRemoved={() => {
+            setMutationToast('');
             setRecentLog((recent) => recent?.id === editingFood.id ? null : recent);
             setBatchReceipt((receipt) => receipt?.logs.some((entry) => entry.id === editingFood.id) ? undefined : receipt);
             return onRefresh();

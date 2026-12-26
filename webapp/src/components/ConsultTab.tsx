@@ -52,6 +52,15 @@ export function ConsultTab({ lang }: { lang: Language }) {
   const thread = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const time = new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en', { hour: '2-digit', minute: '2-digit' });
+  const dayLabel = (iso: string) => {
+    const dt = new Date(iso);
+    const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    if (key(dt) === key(today)) return id ? 'Hari ini' : 'Today';
+    if (key(dt) === key(yesterday)) return id ? 'Kemarin' : 'Yesterday';
+    return new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en', { day: 'numeric', month: 'short', year: dt.getFullYear() !== today.getFullYear() ? 'numeric' : undefined }).format(dt);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -93,10 +102,21 @@ export function ConsultTab({ lang }: { lang: Language }) {
       {loading && <p className="consult-empty" role="status">{id ? 'Memuat percakapan…' : 'Loading conversation…'}</p>}
       {!loading && !messages.length && !pending && error !== 'history' && <div className="consult-empty"><MessageCircle size={28} />
         <p>{id ? 'Tanyakan soal makanan, target kalori, atau kebiasaan sehari-hari.' : 'Ask about meals, calorie targets, or everyday habits.'}</p></div>}
-      {messages.map((message) => <div className={`chat-message chat-${message.role}`} key={message.id}>
-        {message.role === 'assistant' && <img src="/logo.png" alt="Kalre" />}
-        <div className="chat-bubble">{renderChatText(message.text, id)}<time dateTime={message.createdAt}>{time.format(new Date(message.createdAt))}</time></div>
-      </div>)}
+      {messages.map((message, index) => {
+        const currentDay = new Date(message.createdAt).toDateString();
+        const prevDay = index > 0 ? new Date(messages[index - 1]!.createdAt).toDateString() : '';
+        return <div key={message.id} style={{ display: 'contents' }}>
+          {currentDay !== prevDay && (
+            <div className="section-meta" style={{ textAlign: 'center', margin: '8px 0 4px', fontSize: 12 }} aria-label={dayLabel(message.createdAt)}>
+              {dayLabel(message.createdAt)}
+            </div>
+          )}
+          <div className={`chat-message chat-${message.role}`}>
+            {message.role === 'assistant' && <img src="/logo.png" alt="Kalre" />}
+            <div className="chat-bubble">{renderChatText(message.text, id)}<time dateTime={message.createdAt}>{time.format(new Date(message.createdAt))}</time></div>
+          </div>
+        </div>;
+      })}
       {pending && <><div className="chat-message chat-user"><div className="chat-bubble"><p>{pending}</p></div></div>
         <div className="chat-message chat-assistant" role="status"><img src="/logo.png" alt="" /><div className="chat-bubble chat-typing">{id ? 'Kalre sedang mengetik…' : 'Kalre is typing…'}</div></div></>}
     </div>

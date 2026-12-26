@@ -179,9 +179,13 @@ export function FoodEntryEditor({ log, lang, trigger, initialDelete, onClose, on
   const txt = uiText[lang];
   const action = useEditorActions(lang);
   const [meal, setMeal] = useState(log);
+  const round1 = (value: number) => String(Math.round(value * 10) / 10);
   const [fields, setFields] = useState(() => ({
-    calories: String(log.totals.calories), proteinG: String(log.totals.proteinG), carbsG: String(log.totals.carbsG),
-    fatG: String(log.totals.fatG), fiberG: String(log.totals.fiberG)
+    calories: String(Math.round(log.totals.calories)),
+    proteinG: round1(log.totals.proteinG),
+    carbsG: round1(log.totals.carbsG),
+    fatG: round1(log.totals.fatG),
+    fiberG: round1(log.totals.fiberG)
   }));
   const [type, setType] = useState(log.mealType);
   const [correction, setCorrection] = useState('');

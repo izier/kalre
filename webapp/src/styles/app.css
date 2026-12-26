@@ -860,6 +860,9 @@ select:focus-visible,
 @media (max-width: 480px) {
   .log-form .input, .weight-form .input { font-size: 16px; }
   .log-form .input::placeholder { font-size: 13px; }
+  .date-strip-wrap { gap: 4px; }
+  .date-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .date-chip { min-width: 0; padding: 6px 1px; }
 }
 
 .comparison-limits-grid {

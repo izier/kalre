@@ -25,6 +25,8 @@ export function CatalogLog({ lang, busy, onSave, onClose }: {
   const [grams, setGrams] = useState('100');
   const [matches, setMatches] = useState<Match[]>();
   const [selected, setSelected] = useState<Match>();
+  const [preview, setPreview] = useState<{ calories: number; proteinG: number; carbsG: number; fatG: number } | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
   const amountField = useRef<HTMLInputElement>(null);
@@ -84,6 +86,34 @@ export function CatalogLog({ lang, busy, onSave, onClose }: {
 
   const parsedGrams = Number(grams);
   const validGrams = Number.isFinite(parsedGrams) && parsedGrams >= 1 && parsedGrams <= 2000;
+
+  useEffect(() => {
+    if (!selected || !validGrams) {
+      setPreview(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setPreviewLoading(true);
+      void api.referenceMealComponent(selected.name, parsedGrams).then(({ item }) => {
+        if (!active) return;
+        setPreview(item ? {
+          calories: item.calories,
+          proteinG: item.proteinG,
+          carbsG: item.carbsG,
+          fatG: item.fatG
+        } : null);
+      }).catch(() => {
+        if (active) setPreview(null);
+      }).finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [selected, parsedGrams, validGrams]);
 
   return (
     <form className="quick-catalog meal-tools-form" onSubmit={submit} aria-label={id ? 'Katalog makanan' : 'Food catalog'}>
@@ -191,6 +221,16 @@ export function CatalogLog({ lang, busy, onSave, onClose }: {
                 onChange={(event) => setGrams(event.target.value)}
               />
             </label>
+
+            {validGrams && (preview || previewLoading) && (
+              <p className="section-meta" role="status" style={{ margin: '0' }}>
+                {previewLoading && !preview
+                  ? (id ? 'Menghitung estimasi…' : 'Calculating estimate…')
+                  : preview
+                    ? `${formatNumber(Math.round(preview.calories), lang)} ${id ? 'kkal' : 'kcal'} · P ${formatNumber(preview.proteinG, lang)} g · K ${formatNumber(preview.carbsG, lang)} g · L ${formatNumber(preview.fatG, lang)} g`
+                    : null}
+              </p>
+            )}
 
             <button
               className="btn btn-primary"

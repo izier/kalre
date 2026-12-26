@@ -94,6 +94,12 @@ export interface UserProfile {
   username?: string;
   language: Language;
   timezone: string;
+  isGuest?: boolean;
+  tier?: 'guest' | 'free' | 'paid';
+  guestAiUsed?: number;
+  lastActiveAt?: string;
+  firebaseUid?: string;
+  upgradedAt?: string;
   gender?: Gender;
   age?: number;
   heightCm?: number;
@@ -642,12 +648,23 @@ export interface AiQuotaReservation {
 export interface AiQuotaStatus {
   isTrial: boolean;
   isAdmin: boolean;
+  isGuest?: boolean;
+  guestLimit?: number;
   used: number;
   limit: number | null;
   remaining: number | null;
   pending?: number;
   monthlyUsed?: number;
   monthlyLimit?: number;
+}
+
+export interface GuestDeviceQuotaRecord {
+  key: string;
+  uses: number;
+  lastUid: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
 }
 
 export interface AiUsageSummary {

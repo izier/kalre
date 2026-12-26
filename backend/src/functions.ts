@@ -13,6 +13,7 @@ import { FirestoreRepository } from './db/firestoreRepo.js';
 import { processDueReminders, processDueWeeklyReviews, scheduledAccess, type SendMessageFn } from './scheduler/jobs.js';
 import { parseAdminIds } from './services/access.js';
 import { GeminiService } from './services/gemini.js';
+import { GUEST_INACTIVITY_DAYS } from './services/guestQuota.js';
 
 const telegramBotToken = defineSecret('TELEGRAM_BOT_TOKEN');
 const telegramWebhookSecret = defineSecret('TELEGRAM_WEBHOOK_SECRET');
@@ -132,5 +133,37 @@ export const scheduledJobs = onSchedule(
     const eligible = scheduledAccess(repo, parseAdminIds(env.ADMIN_TELEGRAM_IDS), env.ACCESS_MODE);
     await processDueReminders(repo, send, now, eligible);
     await processDueWeeklyReviews(repo, send, now, eligible);
+  }
+);
+
+export const cleanupInactiveGuests = onSchedule(
+  {
+    schedule: 'every 24 hours',
+    region: 'asia-southeast1',
+    memory: '256MiB',
+    timeoutSeconds: 120,
+    serviceAccount: runtimeServiceAccount
+  },
+  async () => {
+    const env = readEnv();
+    if (env.LEGACY_BOT_MODE) return;
+    const repo = new FirestoreRepository(env);
+    const cutoffIso = new Date(Date.now() - GUEST_INACTIVITY_DAYS * 86_400_000).toISOString();
+    const inactive = await repo.listInactiveGuestUsers(cutoffIso, 100);
+    for (const guest of inactive) {
+      try {
+        const uid = guest.firebaseUid || (guest.telegramId.startsWith('web_') ? guest.telegramId.slice(4) : undefined);
+        await repo.deleteAccountData(guest.telegramId, []);
+        if (uid) {
+          await getAuth().deleteUser(uid).catch((err: { code?: string }) => {
+            if (err?.code !== 'auth/user-not-found') {
+              console.warn('[Kalre] Failed to delete inactive guest Auth user:', uid, err?.code ?? err);
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('[Kalre] Failed to cleanup inactive guest:', guest.telegramId, err instanceof Error ? err.message : 'Unknown');
+      }
+    }
   }
 );
