@@ -1457,9 +1457,6 @@ export function createApiApp(options: ApiServerOptions): Express {
         }
         guestAccountReserved = true;
       };
-      if (isGuest) {
-        await checkGuest();
-      }
       const value = await runWithAiContext({
         userId,
         channel: 'web',
@@ -1468,7 +1465,7 @@ export function createApiApp(options: ApiServerOptions): Express {
         onModelInvoke: () => { invoked = true; },
         checkQuota: (feature) => {
           if (isGuest) {
-            return Promise.resolve();
+            return hold ??= checkGuest();
           }
           if (req.authProvider === 'firebase' && !req.emailVerified) {
             return Promise.reject(new EmailVerificationRequiredError());

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApiApp, type VerifiedWebIdentity } from '../src/api/server.js';
 import { MemoryRepository } from '../src/db/memoryRepo.js';
+import { getAiContext } from '../src/services/aiUsage.js';
 import {
   buildGuestDeviceKeys,
   extractIpPrefix,
@@ -31,7 +32,12 @@ function createTestHarness() {
       confidence: 'medium',
       aiNote: 'Estimasi AI'
     })),
-    answerNutritionQuestion: vi.fn(async () => 'Protein cukup penting untuk kenyang lebih lama.')
+    answerNutritionQuestion: vi.fn(async () => {
+      const ctx = getAiContext();
+      if (ctx?.checkQuota) await ctx.checkQuota('consult');
+      ctx?.onModelInvoke?.();
+      return 'Protein cukup penting untuk kenyang lebih lama.';
+    })
   } as unknown as GeminiService;
 
   const app = createApiApp({
@@ -87,6 +93,14 @@ describe('Kalre guest temp account architecture', () => {
     expect(account.body.isGuest).toBe(true);
     expect(account.body.tier).toBe('guest');
     expect(account.body.aiQuota.remaining).toBe(1);
+
+    // Non-AI route wrapped in mealRoute (GET /api/saved-meals) must NEVER consume guest AI quota
+    const savedMeals = await request(app)
+      .get('/api/saved-meals?date=2026-12-27')
+      .set('Authorization', 'Bearer guest-token-1')
+      .set('X-Device-Token', 'dt_shared_device_token_1234')
+      .set('X-Device-Fingerprint', 'fp_shared_browser_1234');
+    expect(savedMeals.status).toBe(200);
 
     // 1st AI call succeeds
     const ai1 = await request(app)
