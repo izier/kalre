@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import { Globe, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { sendEmailVerification } from 'firebase/auth';
 import { api } from '../api/client';
 import {
   friendlyAuthError,
+  googleProvider,
   linkEmailAccount,
   linkGoogleAccount,
   signInWithExistingEmail,
   signInWithExistingGoogleCredential,
+  signInWithProvider,
   webAuth
 } from '../api/browserAuth';
+import { shellText } from '../i18n/shell';
 import type { Language } from '../i18n/translations';
-import { Button, StatusBanner } from './ui';
+import { BottomSheetModal, Button, SegmentedControl, StatusBanner } from './ui';
 
 interface GuestUpgradeModalProps {
   lang: Language;
@@ -24,10 +27,23 @@ type ConflictState =
   | { kind: 'email'; email: string; password: string }
   | { kind: 'google'; error: unknown };
 
+function GoogleMark() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z" />
+      <path fill="#FBBC05" d="M5.28 14.29A7.18 7.18 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z" />
+      <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.88 8.88 4.77 12 4.77z" />
+    </svg>
+  );
+}
+
 export function GuestUpgradeModal({ lang, reason = 'banner', onClose, onUpgraded }: GuestUpgradeModalProps) {
-  const id = lang === 'id';
+  const txt = shellText[lang];
+  const [authTab, setAuthTab] = useState<'create' | 'signin'>('create');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState<ConflictState | null>(null);
@@ -42,10 +58,21 @@ export function GuestUpgradeModal({ lang, reason = 'banner', onClose, onUpgraded
     onClose();
   };
 
-  const handleLinkGoogle = async () => {
+  const handleGoogle = async () => {
     setPending(true);
     setError('');
     try {
+      if (authTab === 'signin') {
+        const guestUser = webAuth.currentUser;
+        const guestIdToken = guestUser?.isAnonymous ? await guestUser.getIdToken() : '';
+        await signInWithProvider(googleProvider);
+        if (guestIdToken) {
+          await api.mergeGuestAccount(guestIdToken).catch(() => {});
+        }
+        await onUpgraded();
+        onClose();
+        return;
+      }
       await linkGoogleAccount();
       await finishUpgrade(false);
     } catch (err) {
@@ -60,20 +87,35 @@ export function GuestUpgradeModal({ lang, reason = 'banner', onClose, onUpgraded
     }
   };
 
-  const handleLinkEmail = async (event: FormEvent) => {
+  const handleEmailSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = email.trim();
-    if (!trimmed || !trimmed.includes('@')) {
-      setError(id ? 'Masukkan alamat email yang valid.' : 'Enter a valid email address.');
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError(txt.guestInvalidEmail);
       return;
     }
-    if (password.length < 8) {
-      setError(id ? 'Gunakan kata sandi minimal 8 karakter.' : 'Choose a password of at least 8 characters.');
+    if (authTab === 'create' && password.length < 8) {
+      setError(txt.guestWeakPassword);
+      return;
+    }
+    if (!password) {
+      setError(txt.guestWeakPassword);
       return;
     }
     setPending(true);
     setError('');
     try {
+      if (authTab === 'signin') {
+        const guestUser = webAuth.currentUser;
+        const guestIdToken = guestUser?.isAnonymous ? await guestUser.getIdToken() : '';
+        await signInWithExistingEmail(trimmed, password);
+        if (guestIdToken) {
+          await api.mergeGuestAccount(guestIdToken).catch(() => {});
+        }
+        await onUpgraded();
+        onClose();
+        return;
+      }
       await linkEmailAccount(trimmed, password);
       await finishUpgrade(true);
     } catch (err) {
@@ -116,138 +158,111 @@ export function GuestUpgradeModal({ lang, reason = 'banner', onClose, onUpgraded
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="guest-upgrade-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1200,
-        background: 'rgba(15, 23, 42, 0.56)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          background: 'var(--surface, #fff)',
-          color: 'var(--text, #111827)',
-          borderRadius: 20,
-          padding: 22,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.28)',
-          position: 'relative'
-        }}
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={pending}
-          aria-label={id ? 'Tutup' : 'Close'}
-          style={{
-            position: 'absolute',
-            top: 14,
-            right: 14,
-            width: 34,
-            height: 34,
-            borderRadius: 999,
-            border: '1px solid var(--border, rgba(0,0,0,0.1))',
-            background: 'transparent',
-            color: 'inherit',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer'
-          }}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
+  const title = conflict
+    ? txt.guestModalTitleConflict
+    : authTab === 'signin'
+      ? txt.guestModalTitleSignin
+      : reason === 'limit'
+        ? txt.guestModalTitleLimit
+        : reason === 'disabled'
+          ? txt.guestModalTitleDisabled
+          : txt.guestModalTitleBanner;
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-          <ShieldCheck size={20} aria-hidden="true" />
-          <h2 id="guest-upgrade-title" style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
-            {conflict
-              ? (id ? 'Akun sudah terdaftar' : 'Account already exists')
-              : reason === 'limit'
-                ? (id ? 'Pratinjau AI tamu sudah dipakai' : 'Guest AI preview used')
-                : reason === 'disabled'
-                  ? (id ? 'Buat akun gratis untuk lanjut' : 'Create a free account to continue')
-                  : (id ? 'Simpan progresmu' : 'Save your progress')}
-          </h2>
-        </div>
+  const description = conflict
+    ? txt.guestModalBodyConflict
+    : authTab === 'signin'
+      ? txt.guestModalBodySignin
+      : reason === 'limit'
+        ? txt.guestModalBodyLimit
+        : reason === 'disabled'
+          ? txt.guestModalBodyDisabled
+          : txt.guestModalBodyBanner;
+
+  return (
+    <BottomSheetModal open onClose={pending ? () => {} : onClose} title={title} closeLabel={txt.close}>
+      <div className="ds-guest-modal-body">
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{description}</p>
 
         {conflict ? (
-          <div style={{ display: 'grid', gap: 10 }}>
-            <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--muted, #4b5563)', lineHeight: 1.5 }}>
-              {id
-                ? 'Akun ini sudah ada di Kalre. Pilih apakah kamu ingin menggabungkan data sesi tamu ke akun tersebut, masuk tanpa menggabungkan, atau memakai email lain.'
-                : 'This account already exists in Kalre. Choose whether to merge your guest session data into it, sign in without merging, or use a different email.'}
-            </p>
-            <Button variant="primary" fullWidth disabled={pending} onClick={() => void resolveConflict(true)}>
-              {id ? 'Masuk & gabungkan data tamu' : 'Sign in & merge guest data'}
+          <div className="account-form">
+            <Button variant="primary" size="lg" fullWidth disabled={pending} onClick={() => void resolveConflict(true)}>
+              {txt.guestConflictMerge}
             </Button>
-            <Button variant="secondary" fullWidth disabled={pending} onClick={() => void resolveConflict(false)}>
-              {id ? 'Masuk tanpa menggabungkan' : 'Sign in without merging'}
+            <Button variant="secondary" size="lg" fullWidth disabled={pending} onClick={() => void resolveConflict(false)}>
+              {txt.guestConflictSwitch}
             </Button>
-            <Button variant="secondary" fullWidth disabled={pending} onClick={() => { setConflict(null); setError(''); }}>
-              {id ? 'Gunakan email lain / Batal' : 'Use a different email / Cancel'}
+            <Button variant="ghost" fullWidth disabled={pending} onClick={() => { setConflict(null); setError(''); }}>
+              {txt.guestConflictCancel}
             </Button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 12 }}>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--muted, #4b5563)', lineHeight: 1.5 }}>
-              {reason === 'limit'
-                ? (id
-                    ? 'Kamu sudah menggunakan 1 pratinjau AI gratis untuk tamu. Daftar gratis agar seluruh catatan makanan dan targetmu tetap tersimpan tanpa kehilangan data.'
-                    : 'You have used your 1 free guest AI preview. Sign up for free to keep all your saved meals and targets with zero data loss.')
-                : (id
-                    ? 'Daftar gratis dengan Google atau Email untuk menyimpan catatanmu secara permanen dan membuka kuota AI penuh.'
-                    : 'Sign up for free with Google or Email to keep your data permanently and unlock full AI quota.')}
-            </p>
+          <>
+            <SegmentedControl
+              fullWidth
+              ariaLabel={title}
+              value={authTab}
+              onChange={(next) => { setAuthTab(next); setError(''); }}
+              options={[
+                { value: 'create', label: txt.guestTabCreate },
+                { value: 'signin', label: txt.guestTabSignin }
+              ]}
+            />
 
-            <Button variant="secondary" fullWidth disabled={pending} onClick={() => void handleLinkGoogle()}>
-              <Globe size={17} aria-hidden="true" />
-              {id ? 'Lanjutkan dengan Google' : 'Continue with Google'}
+            <Button variant="secondary" size="lg" fullWidth disabled={pending} onClick={() => void handleGoogle()}>
+              <GoogleMark />
+              {txt.guestContinueGoogle}
             </Button>
 
-            <form onSubmit={(e) => void handleLinkEmail(e)} style={{ display: 'grid', gap: 10 }}>
-              <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
-                Email
+            <div className="ds-divider-label"><span>{txt.guestOrEmail}</span></div>
+
+            <form className="account-form" noValidate onSubmit={(e) => void handleEmailSubmit(e)}>
+              <label>
+                {txt.guestEmailLabel}
                 <input
+                  id="guest-upgrade-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={txt.guestEmailPlaceholder}
                   required
-                  style={{ fontSize: 16, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border, rgba(0,0,0,0.16))' }}
                 />
               </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
-                {id ? 'Kata sandi (min. 8 karakter)' : 'Password (min. 8 chars)'}
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={8}
-                  required
-                  style={{ fontSize: 16, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border, rgba(0,0,0,0.16))' }}
-                />
+              <label>
+                {txt.guestPasswordLabel}
+                <span className="ds-password-wrap">
+                  <input
+                    id="guest-upgrade-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={authTab === 'create' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={txt.guestPasswordPlaceholder}
+                    minLength={authTab === 'create' ? 8 : undefined}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="ds-password-toggle"
+                    aria-label={showPassword ? txt.close : txt.guestPasswordLabel}
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  </button>
+                </span>
               </label>
-              <Button variant="primary" fullWidth type="submit" disabled={pending}>
-                {id ? 'Buat akun & simpan data' : 'Sign up & keep my data'}
+              <Button variant="primary" size="lg" fullWidth type="submit" disabled={pending}>
+                {authTab === 'create' ? txt.guestSubmitCreate : txt.guestSubmitSignin}
+                <ArrowRight size={17} aria-hidden="true" />
               </Button>
             </form>
-          </div>
+          </>
         )}
 
-        {error && <div style={{ marginTop: 12 }}><StatusBanner tone="error">{error}</StatusBanner></div>}
+        {error && <StatusBanner tone="error">{error}</StatusBanner>}
       </div>
-    </div>
+    </BottomSheetModal>
   );
 }

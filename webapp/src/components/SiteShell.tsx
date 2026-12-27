@@ -62,8 +62,8 @@ export function SiteHeader({
               <LinkButton
                 variant="ghost"
                 size="sm"
-                href="/app"
-                onClick={onSpaLinkClick('/app')}
+                href="/app?mode=signin"
+                onClick={onSpaLinkClick('/app?mode=signin')}
                 className="site-nav-signin"
               >
                 {txt.signIn}

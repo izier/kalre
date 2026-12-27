@@ -36,7 +36,7 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in 
 }
 
 function classifyClientRoute(pathname: string): 'resolve' | 'app' | 'public' {
-  if (pathname === '/app') return 'app';
+  if (pathname === '/app' || pathname.startsWith('/app/')) return 'app';
   if (pathname === '/') return 'resolve';
   return 'public';
 }
@@ -110,7 +110,7 @@ function RootRouter() {
     return loading();
   }
   return (
-    <div key={pathname} className="ds-route-view">
+    <div key={route === 'app' ? 'app' : pathname} className="ds-route-view">
       {route === 'app' ? <WebAccount /> : <PublicSite />}
     </div>
   );

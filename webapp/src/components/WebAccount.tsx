@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Globe, LogOut, ScanLine, Send } from 'lucide-react';
-import { lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -27,6 +27,7 @@ import { clearTelegramLoginChallenge, getSavedTelegramLogin, TelegramLogin } fro
 import { forgetDraftProfile, lastDraftProfile } from '../utils/offlineDrafts';
 import { clearDemoHandoff, DEMO_HANDOFF_PARAM, demoHandoffRequested, demoHandoffWarning, readDemoHandoff } from '../utils/demoHandoff';
 import { saveAppLanguage } from '../utils/appLanguage';
+import { shellText } from '../i18n/shell';
 import { parseTargetWeightKg } from '../../../backend/src/services/goalTarget';
 import { QuickSetup } from './QuickSetup';
 import { BrandBackdropSlot, BrandMark, Button, LinkButton, SegmentedControl, StatusBanner, SurfaceCard } from './ui';
@@ -244,7 +245,7 @@ export function WebAccount() {
   const [session, setSession] = useState<{ user: User; verified: boolean } | null | undefined>(undefined);
   const [telegramSignedIn, setTelegramSignedIn] = useState<boolean>();
   const [showTelegram, setShowTelegram] = useState(() => new URLSearchParams(location.search).get('mode') === 'telegram' || Boolean(getSavedTelegramLogin()));
-  const [showFullSetup, setShowFullSetup] = useState(false);
+  const [showFullSetup, setShowFullSetup] = useState(true);
   const [loadedAccount, setLoadedAccount] = useState<{ owner: string; status: AccountStatus } | null>(null);
   const [accountErrorFor, setAccountErrorFor] = useState<string>();
   const [languageChoice, setLanguageChoice] = useState<{ owner: string; language: Language }>();
@@ -452,11 +453,13 @@ export function WebAccount() {
     setShowTelegram(false);
     setTelegramSignedIn(true);
   }, []);
-  const logout = () => { void run(async () => {
-    forgetDraftProfile();
-    clearDemoHandoff();
-    setShowFullSetup(false);
-    setGuestExplicitAuth(true);
+  const logout = () => {
+    if (isGuestSession && !window.confirm(shellText[lang].guestSignOutConfirm)) return;
+    void run(async () => {
+      forgetDraftProfile();
+      clearDemoHandoff();
+      setShowFullSetup(true);
+      setGuestExplicitAuth(true);
     try { localStorage.removeItem('kalre_tg_hint'); } catch { /* ignore */ }
     if (telegramSignedIn) {
       await api.logoutTelegramBrowser();
@@ -470,51 +473,31 @@ export function WebAccount() {
   }); };
 
   if (readyApp) {
+    const remainingAi = Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0));
+    const shellDict = shellText[lang];
     return (
-      <>
+      <div
+        className={isGuestSession ? 'ds-guest-shell' : undefined}
+        style={isGuestSession ? ({ '--guest-banner-h': '44px' } as CSSProperties) : undefined}
+      >
         {isGuestSession && (
-          <div
-            role="status"
-            style={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 90,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
-              padding: '8px 14px',
-              background: 'var(--accent-soft, #eef2ff)',
-              color: 'var(--text, #111827)',
-              borderBottom: '1px solid var(--border, rgba(0,0,0,0.08))',
-              fontSize: 13
-            }}
-          >
-            <span>
-              {id
-                ? `Sesi Tamu · ${Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0))} pratinjau AI gratis tersisa`
-                : `Guest Session · ${Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0))} free AI preview left`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setGuestUpgradeReason('banner')}
-              style={{
-                border: 0,
-                borderRadius: 999,
-                padding: '5px 12px',
-                fontSize: 12,
-                fontWeight: 600,
-                background: 'var(--accent, #111827)',
-                color: '#fff',
-                cursor: 'pointer'
-              }}
-            >
-              {id ? 'Simpan Progres / Daftar' : 'Save Progress / Sign Up'}
-            </button>
+          <div className="ds-guest-banner" role="status">
+            <span className="ds-guest-banner-text">{shellDict.guestBannerLabel(remainingAi)}</span>
+            <Button variant="primary" size="sm" onClick={() => setGuestUpgradeReason('banner')}>
+              {shellDict.guestBannerCta}
+            </Button>
           </div>
         )}
-        <App key={accountOwner} initialLanguage={lang} onSignOut={logout} onAccessChange={loadAccount} />
+        <App
+          key={accountOwner}
+          initialLanguage={lang}
+          onLanguageChange={(next) => {
+            if (accountOwner) setLanguageChoice({ owner: accountOwner, language: next });
+          }}
+          onOpenGuestUpgrade={() => setGuestUpgradeReason('banner')}
+          onSignOut={logout}
+          onAccessChange={loadAccount}
+        />
         {guestUpgradeReason && (
           <GuestUpgradeModal
             lang={lang}
@@ -523,7 +506,7 @@ export function WebAccount() {
             onUpgraded={loadAccount}
           />
         )}
-      </>
+      </div>
     );
   }
 

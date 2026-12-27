@@ -26,7 +26,8 @@ import { GoalEditor } from './GoalEditor';
 import { InstallControls } from './InstallControls';
 import { AccountLinkingCard, MembershipPanel } from './MembershipPanel';
 import { accountSettingsHref } from '../i18n/billing';
-import { GroupedSection, IconCircleButton, ListRow, PageHeader } from './ui';
+import { shellText } from '../i18n/shell';
+import { Button, GroupedSection, IconCircleButton, ListRow, PageHeader } from './ui';
 
 export type SettingsPane = 'profile' | 'account' | 'membership' | 'preferences' | 'device' | 'admin';
 
@@ -44,6 +45,7 @@ interface Props {
   onSignOut?: () => void;
   onBack?: () => void;
   showInstallControls?: boolean;
+  onOpenGuestUpgrade?: () => void;
 }
 
 export function SettingsPage({
@@ -59,7 +61,8 @@ export function SettingsPage({
   onRefresh,
   onSignOut,
   onBack,
-  showInstallControls
+  showInstallControls,
+  onOpenGuestUpgrade
 }: Props) {
   const id = lang === 'id';
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -77,8 +80,9 @@ export function SettingsPage({
   const isOAuthUser = Boolean(
     fbUser?.providerData.some((p) => p.providerId === 'google.com' || p.providerId === 'apple.com')
   );
+  const isGuestUser = Boolean(fbUser?.isAnonymous);
   const isEmailUnverified = Boolean(
-    (fbUser && !fbUser.emailVerified && !isOAuthUser) || data?.user.unverifiedEmail
+    (fbUser && !fbUser.isAnonymous && !fbUser.emailVerified && !isOAuthUser) || (!isGuestUser && data?.user.unverifiedEmail)
   );
 
   const expectedConfirm = id ? 'HAPUS' : 'DELETE';
@@ -365,19 +369,23 @@ export function SettingsPage({
             <div className="coach-settings">
               {new URLSearchParams(location.search).get('from') === 'membership' && <a className="btn btn-secondary"
                 href={accountSettingsHref('membership')}>{id ? 'Kembali ke akses' : 'Back to access'}</a>}
-              <AccountLinkingCard lang={lang} onLinked={() => void onRefresh()} />
-
-              {onSignOut && (
+              {isGuestUser ? (
                 <section className="card coach-card">
-                  <h2>{id ? 'Keluar dari sesi' : 'Sign out'}</h2>
-                  <div className="coaching-controls">
-                    <button type="button" className="btn btn-secondary" onClick={onSignOut}>
-                      <LogOut size={16} aria-hidden="true" /> {id ? 'Keluar sekarang' : 'Sign out'}
-                    </button>
-                  </div>
+                  <h2>{shellText[lang].guestSettingsTitle}</h2>
+                  <p className="muted">{shellText[lang].guestSettingsBody}</p>
+                  {onOpenGuestUpgrade && (
+                    <div className="coaching-controls" style={{ marginTop: 12 }}>
+                      <Button variant="primary" onClick={onOpenGuestUpgrade}>
+                        {shellText[lang].guestSettingsCta}
+                      </Button>
+                    </div>
+                  )}
                 </section>
+              ) : (
+                <AccountLinkingCard lang={lang} onLinked={() => void onRefresh()} />
               )}
 
+              {!isGuestUser && (
               <section className="card danger-zone-card">
                 <h2>{id ? 'Hapus akun permanen' : 'Delete account permanently'}</h2>
                 <p className="muted">
@@ -435,6 +443,7 @@ export function SettingsPage({
                   </div>
                 )}
               </section>
+              )}
             </div>
           )}
 

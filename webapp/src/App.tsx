@@ -36,32 +36,67 @@ const SettingsPage = lazy(() => import('./components/SettingsPage').then(({ Sett
 const MembershipPanel = lazy(() => import('./components/MembershipPanel').then(({ MembershipPanel }) => ({ default: MembershipPanel })));
 const ReadOnlyHistory = lazy(() => import('./components/ReadOnlyHistory').then(({ ReadOnlyHistory }) => ({ default: ReadOnlyHistory })));
 
-export function App({ onSignOut, onAccessChange, initialLanguage }: {
-  onSignOut?: () => void; onAccessChange?: () => Promise<void>; initialLanguage?: Language;
+function parseAppRouteFromLocation(): {
+  tab: Tab;
+  progressSection: ProgressSection;
+  settingsPane: SettingsPane;
+  settingsDetailOnMobile: boolean;
+} {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/app';
+  const legacyTab = new URLSearchParams(window.location.search).get('tab');
+
+  if (path === '/app/plans' || (path === '/app' && legacyTab === 'plans')) {
+    return { tab: 'plans', progressSection: 'trends', settingsPane: 'profile', settingsDetailOnMobile: false };
+  }
+  if (path === '/app/reviews' || path === '/app/progress/reviews' || (path === '/app' && legacyTab === 'reviews')) {
+    return { tab: 'progress', progressSection: 'reviews', settingsPane: 'profile', settingsDetailOnMobile: false };
+  }
+  if (path === '/app/progress' || path === '/app/progress/trends' || (path === '/app' && legacyTab === 'progress')) {
+    return { tab: 'progress', progressSection: 'trends', settingsPane: 'profile', settingsDetailOnMobile: false };
+  }
+  if (path === '/app/consult' || (path === '/app' && legacyTab === 'consult')) {
+    return { tab: 'consult', progressSection: 'trends', settingsPane: 'profile', settingsDetailOnMobile: false };
+  }
+  if (path.startsWith('/app/settings')) {
+    const sub = path.slice('/app/settings'.length).replace(/^\//, '');
+    const validPanes: SettingsPane[] = ['profile', 'account', 'membership', 'preferences', 'device', 'admin'];
+    const pane = validPanes.includes(sub as SettingsPane) ? (sub as SettingsPane) : 'profile';
+    return { tab: 'settings', progressSection: 'trends', settingsPane: pane, settingsDetailOnMobile: Boolean(sub) };
+  }
+  if (path === '/app' && (legacyTab === 'settings' || legacyTab === 'account' || legacyTab === 'membership' || legacyTab === 'admin')) {
+    const pane: SettingsPane = legacyTab === 'settings' ? 'preferences' : (legacyTab as SettingsPane);
+    return { tab: 'settings', progressSection: 'trends', settingsPane: pane, settingsDetailOnMobile: true };
+  }
+  return { tab: 'today', progressSection: 'trends', settingsPane: 'profile', settingsDetailOnMobile: false };
+}
+
+function pathForAppRoute(tab: Tab, progressSection: ProgressSection, settingsPane: SettingsPane, includeSettingsPane = true): string {
+  switch (tab) {
+    case 'today':
+      return '/app/daily';
+    case 'plans':
+      return '/app/plans';
+    case 'progress':
+      return progressSection === 'reviews' ? '/app/progress/reviews' : '/app/progress';
+    case 'consult':
+      return '/app/consult';
+    case 'settings':
+      return includeSettingsPane ? `/app/settings/${settingsPane}` : '/app/settings';
+  }
+}
+
+export function App({ onSignOut, onAccessChange, initialLanguage, onLanguageChange, onOpenGuestUpgrade }: {
+  onSignOut?: () => void;
+  onAccessChange?: () => Promise<void>;
+  initialLanguage?: Language;
+  onLanguageChange?: (next: Language) => void;
+  onOpenGuestUpgrade?: () => void;
 } = {}) {
-  const [tab, setTab] = useState<Tab>(() => {
-    const initial = new URLSearchParams(window.location.search).get('tab');
-    if (initial === 'plans') return 'plans';
-    if (initial === 'progress' || initial === 'reviews') return 'progress';
-    if (initial === 'consult') return 'consult';
-    if (initial === 'settings' || initial === 'account' || initial === 'membership' || initial === 'admin') return 'settings';
-    return 'today';
-  });
-  const [progressSection, setProgressSection] = useState<ProgressSection>(() =>
-    new URLSearchParams(window.location.search).get('tab') === 'reviews' ? 'reviews' : 'trends'
-  );
-  const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => {
-    const initial = new URLSearchParams(window.location.search).get('tab');
-    if (initial === 'membership') return 'membership';
-    if (initial === 'account') return 'account';
-    if (initial === 'admin') return 'admin';
-    if (initial === 'settings') return 'preferences';
-    return 'profile';
-  });
-  const [settingsDetailOnMobile, setSettingsDetailOnMobile] = useState<boolean>(() => {
-    const initial = new URLSearchParams(window.location.search).get('tab');
-    return initial === 'account' || initial === 'membership' || initial === 'admin' || initial === 'settings';
-  });
+  const [initialRoute] = useState(parseAppRouteFromLocation);
+  const [tab, setTab] = useState<Tab>(initialRoute.tab);
+  const [progressSection, setProgressSection] = useState<ProgressSection>(initialRoute.progressSection);
+  const [settingsPane, setSettingsPane] = useState<SettingsPane>(initialRoute.settingsPane);
+  const [settingsDetailOnMobile, setSettingsDetailOnMobile] = useState<boolean>(initialRoute.settingsDetailOnMobile);
   const [days, setDays] = useState<7 | 30>(7);
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [mealCheckMode, setMealCheckMode] = useState<'single' | 'comparison'>();
@@ -278,9 +313,31 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
     const next: Language = lang === 'id' ? 'en' : 'id';
     setLang(next);
     saveAppLanguage(next);
+    onLanguageChange?.(next);
     await api.setLanguage(next).catch(() => {});
     await load();
   };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = parseAppRouteFromLocation();
+      setTab(next.tab);
+      setProgressSection(next.progressSection);
+      setSettingsPane(next.settingsPane);
+      setSettingsDetailOnMobile(next.settingsDetailOnMobile);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const syncBrowserPath = useCallback((nextPath: string, replace = false) => {
+    if (window.location.pathname === nextPath) return;
+    if (replace) {
+      window.history.replaceState(window.history.state, '', nextPath);
+    } else {
+      window.history.pushState(window.history.state, '', nextPath);
+    }
+  }, []);
 
   const error = rawError !== undefined ? apiErrorMessage(rawError, lang, 'DASHBOARD_LOAD_FAILED') : '';
   const txt = uiText[lang];
@@ -303,12 +360,24 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
   const navigate = (next: Tab) => {
     setTab(next);
     if (next !== 'today') setMealCheckMode(undefined);
+    syncBrowserPath(pathForAppRoute(next, progressSection, settingsPane, next === 'settings' ? settingsDetailOnMobile : false));
     if (next !== tab) window.scrollTo(0, 0);
   };
   const openSettings = (pane: SettingsPane = 'profile', openDetailMobile = false) => {
     setSettingsPane(pane);
     setSettingsDetailOnMobile(openDetailMobile);
-    navigate('settings');
+    setTab('settings');
+    setMealCheckMode(undefined);
+    syncBrowserPath(pathForAppRoute('settings', progressSection, pane, true));
+    window.scrollTo(0, 0);
+  };
+  const selectSettingsPane = (pane: SettingsPane) => {
+    setSettingsPane(pane);
+    syncBrowserPath(pathForAppRoute('settings', progressSection, pane, true));
+  };
+  const selectProgressSection = (section: ProgressSection) => {
+    setProgressSection(section);
+    syncBrowserPath(pathForAppRoute('progress', section, settingsPane));
   };
 
   const navItems = [
@@ -430,7 +499,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
         <Suspense fallback={<DailyLoadingSkeleton label={txt.loading} withHeader />}>
           {!data && !error && <DailyLoadingSkeleton label={txt.loading} withHeader />}
           {(accessExpired && !expiredAccount || tab === 'settings' && (!accessExpired || expiredAccount) || data && !accessExpired) && (
-            <div key={tab} className="ds-tab-panel">
+            <div key={`${tab}:${tab === 'settings' ? settingsPane : progressSection}`} className="ds-tab-panel ds-page-transition">
               {accessExpired && !expiredAccount && (
                 <>
                   <div className="membership-section"><MembershipPanel lang={lang} historyLink /></div>
@@ -445,13 +514,14 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
                   pane={settingsPane}
                   mobileDetailOpen={settingsDetailOnMobile}
                   onMobileDetailChange={setSettingsDetailOnMobile}
-                  onSelectPane={setSettingsPane}
+                  onSelectPane={selectSettingsPane}
                   onToggleTheme={selectTheme}
                   onToggleLang={() => void toggleLanguage()}
                   onRefresh={load}
                   onSignOut={onSignOut}
                   onBack={() => navigate('today')}
                   showInstallControls={!!onSignOut}
+                  onOpenGuestUpgrade={onOpenGuestUpgrade}
                 />
               )}
               {data && !accessExpired && (
@@ -482,7 +552,7 @@ export function App({ onSignOut, onAccessChange, initialLanguage }: {
                       lang={lang}
                       days={data.series.length === 30 ? 30 : 7}
                       section={progressSection}
-                      onSectionChange={setProgressSection}
+                      onSectionChange={selectProgressSection}
                       onChangeDays={(d) => setDays(d)}
                       onJumpToDate={(d) => {
                         setMealCheckMode(undefined);

@@ -603,7 +603,7 @@ export function InteractiveLandingDemo({
           <LinkButton variant="primary" href={signupUrl} onClick={onSpaLinkClick(signupUrl)}>
             {txt.heroPrimaryCta}
           </LinkButton>
-          <LinkButton variant="secondary" href="/app" onClick={onSpaLinkClick('/app')}>
+          <LinkButton variant="secondary" href="/app?mode=signin" onClick={onSpaLinkClick('/app?mode=signin')}>
             {txt.signIn}
           </LinkButton>
         </div>

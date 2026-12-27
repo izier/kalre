@@ -136,7 +136,7 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
   const isOAuthUser = Boolean(
     signedInFbUser?.providerData.some((p) => p.providerId === 'google.com' || p.providerId === 'apple.com')
   );
-  const isEmailUnverified = Boolean(signedInFbUser && !signedInFbUser.emailVerified && !isOAuthUser);
+  const isEmailUnverified = Boolean(signedInFbUser && !signedInFbUser.isAnonymous && !signedInFbUser.emailVerified && !isOAuthUser);
   const unverifiedGuardMsg = id
     ? 'Verifikasi emailmu terlebih dahulu sebelum menautkan atau mengubah akun.'
     : 'Verify your email first before linking or changing accounts.';
@@ -192,8 +192,12 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     setBusy(true); setErrorMsg(''); setStatusMsg(''); setPreview(null);
     try {
       if (signedInFbUser) {
+        const wasAnonymous = signedInFbUser.isAnonymous;
         await linkWithPopup(signedInFbUser, googleProvider);
         await signedInFbUser.reload();
+        if (wasAnonymous) {
+          await api.upgradeGuestAccount().catch(() => {});
+        }
         syncFbProviders();
         setStatusMsg(id ? 'Akun Google berhasil dihubungkan.' : 'Google account linked.');
         onLinked();
@@ -224,9 +228,13 @@ export function AccountLinkingCard({ lang, onLinked }: { lang: Language; onLinke
     }
     setBusy(true); setErrorMsg(''); setStatusMsg('');
     try {
+      const wasAnonymous = signedInFbUser.isAnonymous;
       const credential = EmailAuthProvider.credential(targetEmail, linkPassword);
       await linkWithCredential(signedInFbUser, credential);
       await signedInFbUser.reload();
+      if (wasAnonymous) {
+        await api.upgradeGuestAccount().catch(() => {});
+      }
       syncFbProviders();
       setLinkPassword('');
       setShowEmailLinkForm(false);
