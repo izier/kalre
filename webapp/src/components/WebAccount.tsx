@@ -15,11 +15,14 @@ import {
   ensureGuestSession,
   friendlyAuthError,
   googleProvider,
+  linkEmailAccount,
+  linkGoogleAccount,
   readAppCheckToken,
+  signInWithExistingEmail,
+  signInWithExistingGoogleCredential,
   signInWithProvider,
   webAuth
 } from '../api/browserAuth';
-import { GuestUpgradeModal } from './GuestUpgradeModal';
 import type { Language } from '../i18n/translations';
 import { Footer, SiteHeader, useSiteLanguage } from './SiteShell';
 import { botUrl } from '../utils/botLink';
@@ -31,7 +34,11 @@ import { shellText } from '../i18n/shell';
 import { parseTargetWeightKg } from '../../../backend/src/services/goalTarget';
 import { QuickSetup } from './QuickSetup';
 import { BrandBackdropSlot, BrandMark, Button, LinkButton, SegmentedControl, StatusBanner, SurfaceCard } from './ui';
-import { onSpaLinkClick } from '../utils/spaNav';
+import { onSpaLinkClick, SPA_NAV_EVENT } from '../utils/spaNav';
+
+type GuestConflictState =
+  | { kind: 'email'; email: string; password: string }
+  | { kind: 'google'; error: unknown };
 
 const App = lazy(() => import('../App').then(({ App }) => ({ default: App })));
 const MembershipPanel = lazy(() => import('./MembershipPanel').then(({ MembershipPanel }) => ({ default: MembershipPanel })));
@@ -249,15 +256,19 @@ export function WebAccount() {
   const [loadedAccount, setLoadedAccount] = useState<{ owner: string; status: AccountStatus } | null>(null);
   const [accountErrorFor, setAccountErrorFor] = useState<string>();
   const [languageChoice, setLanguageChoice] = useState<{ owner: string; language: Language }>();
-  const [guestUpgradeReason, setGuestUpgradeReason] = useState<'banner' | 'limit' | 'disabled' | null>(null);
+  const [guestAuthView, setGuestAuthView] = useState<'banner' | 'limit' | 'disabled' | null>(null);
+  const [guestConflict, setGuestConflict] = useState<GuestConflictState | null>(null);
+  const [mergeGuestOnSignIn, setMergeGuestOnSignIn] = useState(true);
+  const [guestModeRequested, setGuestModeRequested] = useState(() =>
+    new URLSearchParams(location.search).get('mode') === 'guest'
+  );
   const [guestSignInAttempted, setGuestSignInAttempted] = useState(false);
-  const [guestExplicitAuth, setGuestExplicitAuth] = useState(() => {
-    const m = new URLSearchParams(location.search).get('mode');
-    return m === 'signin' || m === 'signup' || m === 'telegram';
-  });
   const guestAutoOnboardedFor = useRef<string | null>(null);
   const accountRequest = useRef(0);
-  const [mode, setMode] = useState<'signup' | 'signin' | 'reset'>(() => new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'signin');
+  const [mode, setMode] = useState<'signup' | 'signin' | 'reset'>(() => {
+    const m = new URLSearchParams(location.search).get('mode');
+    return m === 'signup' ? 'signup' : 'signin';
+  });
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -268,24 +279,76 @@ export function WebAccount() {
   const account = accountOwner && loadedAccount?.owner === accountOwner ? loadedAccount.status : null;
   const accountError = Boolean(accountOwner && accountErrorFor === accountOwner);
   const isGuestSession = Boolean(!telegramSignedIn && (session?.user.isAnonymous || account?.isGuest));
+  const isGuestAuthUpgrade = Boolean(isGuestSession && guestAuthView);
   const readyApp = Boolean(account?.profileReady && (account.allowed || account.reason === 'expired'));
 
   useEffect(() => {
-    if (telegramSignedIn !== false || session !== null || guestExplicitAuth || guestSignInAttempted) return;
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(location.search);
+      const m = params.get('mode');
+      const wantsUpgrade = params.get('upgrade') === '1';
+      setGuestModeRequested(m === 'guest');
+      if (m === 'guest') {
+        setGuestSignInAttempted(false);
+      }
+      if (m === 'signup') setMode('signup');
+      else if (m === 'signin') setMode('signin');
+      if (m === 'telegram') setShowTelegram(true);
+      if (!wantsUpgrade) {
+        setGuestAuthView(null);
+        setGuestConflict(null);
+      }
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener(SPA_NAV_EVENT, syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener(SPA_NAV_EVENT, syncFromUrl);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (telegramSignedIn !== false || session !== null || !guestModeRequested || guestSignInAttempted) return;
     setGuestSignInAttempted(true);
     void ensureGuestSession().catch(() => {
-      setGuestExplicitAuth(true);
+      setGuestModeRequested(false);
+      setError(siteLang === 'id' ? 'Tidak dapat memulai sesi tamu saat ini.' : 'Could not start a guest session right now.');
     });
-  }, [telegramSignedIn, session, guestExplicitAuth, guestSignInAttempted]);
+  }, [telegramSignedIn, session, guestModeRequested, guestSignInAttempted, siteLang]);
+
+  const openGuestAuthPage = useCallback((reason: 'banner' | 'limit' | 'disabled') => {
+    setGuestAuthView(reason);
+    setGuestConflict(null);
+    setMode('signup');
+    setError('');
+    setNotice('');
+    const url = new URL(location.href);
+    url.searchParams.set('mode', 'signup');
+    url.searchParams.set('upgrade', '1');
+    url.searchParams.set('reason', reason);
+    window.history.pushState(window.history.state, '', `${url.pathname}${url.search}`);
+  }, []);
+
+  const closeGuestAuthPage = useCallback(() => {
+    setGuestAuthView(null);
+    setGuestConflict(null);
+    setError('');
+    setNotice('');
+    const url = new URL(location.href);
+    url.searchParams.delete('upgrade');
+    url.searchParams.delete('reason');
+    url.searchParams.delete('mode');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  }, []);
 
   useEffect(() => {
     const onGuestLimit = (event: Event) => {
       const detail = (event as CustomEvent<{ code?: string }>).detail;
-      setGuestUpgradeReason(detail?.code === 'GUEST_AI_DISABLED' ? 'disabled' : 'limit');
+      openGuestAuthPage(detail?.code === 'GUEST_AI_DISABLED' ? 'disabled' : 'limit');
     };
     window.addEventListener(GUEST_AI_LIMIT_EVENT, onGuestLimit);
     return () => window.removeEventListener(GUEST_AI_LIMIT_EVENT, onGuestLimit);
-  }, []);
+  }, [openGuestAuthPage]);
   const chosenLanguage = languageChoice && languageChoice.owner === accountOwner ? languageChoice.language : undefined;
   const lang = chosenLanguage ?? account?.language ?? siteLang;
   const id = lang === 'id';
@@ -424,12 +487,94 @@ export function WebAccount() {
       if (mode === 'reset') {
         await sendPasswordResetEmail(webAuth, trimmedEmail, accountLink);
         setNotice(id ? 'Jika email terdaftar, tautan reset sudah dikirim.' : 'If this email is registered, a reset link has been sent.');
+      } else if (isGuestAuthUpgrade) {
+        if (mode === 'signup') {
+          try {
+            await linkEmailAccount(trimmedEmail, password);
+            const current = webAuth.currentUser;
+            if (current) void sendEmailVerification(current, accountLink).catch(() => {});
+            await api.upgradeGuestAccount();
+            await loadAccount();
+            closeGuestAuthPage();
+          } catch (err) {
+            const code = (err as { code?: string })?.code ?? '';
+            if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+              setGuestConflict({ kind: 'email', email: trimmedEmail, password });
+              return;
+            }
+            throw err;
+          }
+        } else {
+          const guestUser = webAuth.currentUser;
+          const guestIdToken = mergeGuestOnSignIn && guestUser?.isAnonymous
+            ? await guestUser.getIdToken()
+            : '';
+          await signInWithExistingEmail(trimmedEmail, password);
+          if (guestIdToken) {
+            await api.mergeGuestAccount(guestIdToken).catch(() => {});
+          }
+          await loadAccount();
+          closeGuestAuthPage();
+        }
       } else if (mode === 'signup') {
         const { user } = await createUserWithEmailAndPassword(webAuth, trimmedEmail, password);
         void sendEmailVerification(user, accountLink).catch(() => {});
       } else {
         await signInWithEmailAndPassword(webAuth, trimmedEmail, password);
       }
+    });
+  };
+  const handleGoogleAuth = () => {
+    void run(async () => {
+      if (!isGuestAuthUpgrade) {
+        await signInWithProvider(googleProvider);
+        return;
+      }
+      if (mode === 'signin') {
+        const guestUser = webAuth.currentUser;
+        const guestIdToken = mergeGuestOnSignIn && guestUser?.isAnonymous
+          ? await guestUser.getIdToken()
+          : '';
+        await signInWithProvider(googleProvider);
+        if (guestIdToken) {
+          await api.mergeGuestAccount(guestIdToken).catch(() => {});
+        }
+        await loadAccount();
+        closeGuestAuthPage();
+        return;
+      }
+      try {
+        await linkGoogleAccount();
+        await api.upgradeGuestAccount();
+        await loadAccount();
+        closeGuestAuthPage();
+      } catch (err) {
+        const code = (err as { code?: string })?.code ?? '';
+        if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+          setGuestConflict({ kind: 'google', error: err });
+          return;
+        }
+        throw err;
+      }
+    });
+  };
+  const resolveGuestConflict = (shouldMerge: boolean) => {
+    if (!guestConflict) return;
+    void run(async () => {
+      const guestUser = webAuth.currentUser;
+      const guestIdToken = shouldMerge && guestUser?.isAnonymous
+        ? await guestUser.getIdToken()
+        : '';
+      if (guestConflict.kind === 'email') {
+        await signInWithExistingEmail(guestConflict.email, guestConflict.password);
+      } else {
+        await signInWithExistingGoogleCredential(guestConflict.error);
+      }
+      if (shouldMerge && guestIdToken) {
+        await api.mergeGuestAccount(guestIdToken);
+      }
+      await loadAccount();
+      closeGuestAuthPage();
     });
   };
   const switchMode = (next: typeof mode) => {
@@ -459,7 +604,9 @@ export function WebAccount() {
       forgetDraftProfile();
       clearDemoHandoff();
       setShowFullSetup(true);
-      setGuestExplicitAuth(true);
+      setGuestModeRequested(false);
+      setGuestAuthView(null);
+      setGuestConflict(null);
     try { localStorage.removeItem('kalre_tg_hint'); } catch { /* ignore */ }
     if (telegramSignedIn) {
       await api.logoutTelegramBrowser();
@@ -472,9 +619,9 @@ export function WebAccount() {
     }
   }); };
 
-  if (readyApp) {
+  const shellDict = shellText[lang];
+  if (readyApp && !isGuestAuthUpgrade) {
     const remainingAi = Math.max(0, (account?.aiQuota?.limit ?? 1) - (account?.aiQuota?.used ?? 0));
-    const shellDict = shellText[lang];
     return (
       <div
         className={isGuestSession ? 'ds-guest-shell' : undefined}
@@ -483,7 +630,7 @@ export function WebAccount() {
         {isGuestSession && (
           <div className="ds-guest-banner" role="status">
             <span className="ds-guest-banner-text">{shellDict.guestBannerLabel(remainingAi)}</span>
-            <Button variant="primary" size="sm" onClick={() => setGuestUpgradeReason('banner')}>
+            <Button variant="primary" size="sm" onClick={() => openGuestAuthPage('banner')}>
               {shellDict.guestBannerCta}
             </Button>
           </div>
@@ -494,18 +641,10 @@ export function WebAccount() {
           onLanguageChange={(next) => {
             if (accountOwner) setLanguageChoice({ owner: accountOwner, language: next });
           }}
-          onOpenGuestUpgrade={() => setGuestUpgradeReason('banner')}
+          onOpenGuestUpgrade={() => openGuestAuthPage('banner')}
           onSignOut={logout}
           onAccessChange={loadAccount}
         />
-        {guestUpgradeReason && (
-          <GuestUpgradeModal
-            lang={lang}
-            reason={guestUpgradeReason}
-            onClose={() => setGuestUpgradeReason(null)}
-            onUpgraded={loadAccount}
-          />
-        )}
       </div>
     );
   }
@@ -534,7 +673,7 @@ export function WebAccount() {
             </StatusBanner>
           </div>
         )}
-        {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) || (!authenticated && !guestExplicitAuth) ? (
+        {telegramSignedIn === undefined || (!telegramSignedIn && session === undefined) || (authenticated && !account && !accountError) || (!authenticated && guestModeRequested) ? (
           <SurfaceCard className="ds-auth-card">
             <p role="status" style={{ margin: 0, textAlign: 'center', color: 'var(--muted)' }}>
               {id ? 'Memuat akun…' : 'Loading your account…'}
@@ -563,13 +702,13 @@ export function WebAccount() {
               <p>{id ? 'Catatanmu tetap tersimpan.' : 'Your logs are still saved.'}</p>
             </div>
           </SurfaceCard>
-        ) : authenticated && !account?.profileReady ? (
+        ) : authenticated && !account?.profileReady && !isGuestAuthUpgrade ? (
           showFullSetup ? (
             <ProfileForm lang={lang} onSaved={loadAccount} onBackToQuick={() => setShowFullSetup(false)} />
           ) : (
             <QuickSetup lang={lang} onSaved={loadAccount} onFullSetup={() => setShowFullSetup(true)} />
           )
-        ) : authenticated && account ? (
+        ) : authenticated && account && !isGuestAuthUpgrade ? (
           <SurfaceCard className="ds-auth-card ds-auth-card-wide">
             <div className="ds-auth-header">
               <BrandMark size="sm" />
@@ -594,19 +733,59 @@ export function WebAccount() {
         ) : (
           <SurfaceCard variant="stage" className="ds-auth-card" aria-labelledby="account-title">
             <div className="ds-auth-header">
-              <a className="ds-back-pill" href="/landing" onClick={onSpaLinkClick('/landing')}>
-                <ArrowLeft size={15} aria-hidden="true" />{id ? 'Beranda' : 'Home'}
-              </a>
+              {isGuestAuthUpgrade ? (
+                <button type="button" className="ds-back-pill" onClick={closeGuestAuthPage}>
+                  <ArrowLeft size={15} aria-hidden="true" />{shellDict.guestBackToApp}
+                </button>
+              ) : (
+                <a className="ds-back-pill" href="/landing" onClick={onSpaLinkClick('/landing')}>
+                  <ArrowLeft size={15} aria-hidden="true" />{id ? 'Beranda' : 'Home'}
+                </a>
+              )}
               <h1 id="account-title">
-                {mode === 'reset'
-                  ? (id ? 'Reset kata sandi.' : 'Reset your password.')
-                  : mode === 'signup'
-                    ? (id ? 'Mulai dengan Kalre.' : 'Get started with Kalre.')
-                    : (id ? 'Masuk ke Kalre.' : 'Sign in to Kalre.')}
+                {guestConflict
+                  ? shellDict.guestModalTitleConflict
+                  : isGuestAuthUpgrade && guestAuthView === 'limit'
+                    ? shellDict.guestModalTitleLimit
+                    : isGuestAuthUpgrade && guestAuthView === 'disabled'
+                      ? shellDict.guestModalTitleDisabled
+                      : mode === 'reset'
+                        ? (id ? 'Reset kata sandi.' : 'Reset your password.')
+                        : mode === 'signup'
+                          ? (isGuestAuthUpgrade ? shellDict.guestModalTitleBanner : (id ? 'Mulai dengan Kalre.' : 'Get started with Kalre.'))
+                          : (id ? 'Masuk ke Kalre.' : 'Sign in to Kalre.')}
               </h1>
-              {mode === 'signup' && <p>{id ? 'Gratis selama beta tertutup. Tanpa kartu kredit.' : 'Free during closed beta. No card needed.'}</p>}
+              {guestConflict ? (
+                <p>{shellDict.guestModalBodyConflict}</p>
+              ) : isGuestAuthUpgrade && mode === 'signup' ? (
+                <p>{shellDict.guestModalBodyBanner}</p>
+              ) : mode === 'signup' ? (
+                <p>{id ? 'Gratis selama beta tertutup. Tanpa kartu kredit.' : 'Free during closed beta. No card needed.'}</p>
+              ) : null}
             </div>
 
+            {isGuestAuthUpgrade && !guestConflict && (guestAuthView === 'limit' || guestAuthView === 'disabled') && (
+              <div style={{ marginBottom: 14 }}>
+                <StatusBanner tone="info">
+                  {guestAuthView === 'limit' ? shellDict.guestModalBodyLimit : shellDict.guestModalBodyDisabled}
+                </StatusBanner>
+              </div>
+            )}
+
+            {guestConflict ? (
+              <div className="account-form">
+                <Button variant="primary" size="lg" fullWidth disabled={pending} onClick={() => resolveGuestConflict(true)}>
+                  {shellDict.guestConflictMerge}
+                </Button>
+                <Button variant="secondary" size="lg" fullWidth disabled={pending} onClick={() => resolveGuestConflict(false)}>
+                  {shellDict.guestConflictSwitch}
+                </Button>
+                <Button variant="ghost" fullWidth disabled={pending} onClick={() => { setGuestConflict(null); setError(''); }}>
+                  {shellDict.guestConflictCancel}
+                </Button>
+              </div>
+            ) : (
+            <>
             {mode !== 'reset' && (
               <div style={{ marginBottom: 14 }}>
                 <SegmentedControl
@@ -625,12 +804,14 @@ export function WebAccount() {
             {mode !== 'reset' && (
               <div className="telegram-login-option">
                 <div className="oauth-stack">
-                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => void run(() => signInWithProvider(googleProvider).then(() => {}))}>
+                  <Button variant="secondary" fullWidth disabled={pending} onClick={handleGoogleAuth}>
                     <Globe size={17} aria-hidden="true" />{id ? 'Lanjutkan dengan Google' : 'Continue with Google'}
                   </Button>
-                  <Button variant="secondary" fullWidth disabled={pending} onClick={() => { setShowTelegram(true); setError(''); setNotice(''); }}>
-                    <ScanLine size={17} aria-hidden="true" />{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}
-                  </Button>
+                  {!isGuestAuthUpgrade && (
+                    <Button variant="secondary" fullWidth disabled={pending} onClick={() => { setShowTelegram(true); setError(''); setNotice(''); }}>
+                      <ScanLine size={17} aria-hidden="true" />{id ? 'Masuk dengan Telegram' : 'Sign in with Telegram'}
+                    </Button>
+                  )}
                 </div>
                 <p>{id ? 'atau gunakan email' : 'or use email'}</p>
               </div>
@@ -689,6 +870,16 @@ export function WebAccount() {
                   </span>
                 </label>
               )}
+              {isGuestAuthUpgrade && mode === 'signin' && (
+                <label className="terms-check">
+                  <input
+                    type="checkbox"
+                    checked={mergeGuestOnSignIn}
+                    onChange={(e) => setMergeGuestOnSignIn(e.target.checked)}
+                  />
+                  <span>{shellDict.guestMergeOnSignIn}</span>
+                </label>
+              )}
               {mode === 'signup' && (
                 <label className="terms-check">
                   <input type="checkbox" name="acceptTerms" required />
@@ -703,7 +894,7 @@ export function WebAccount() {
                 {mode === 'reset'
                   ? (id ? 'Kirim tautan reset' : 'Send reset link')
                   : mode === 'signup'
-                    ? (id ? 'Buat akun' : 'Create account')
+                    ? (isGuestAuthUpgrade ? shellDict.guestSubmitCreate : (id ? 'Buat akun' : 'Create account'))
                     : (id ? 'Masuk' : 'Sign in')}{' '}
                 <ArrowRight size={18} aria-hidden="true" />
               </Button>
@@ -721,6 +912,8 @@ export function WebAccount() {
                   : (id ? 'Kembali ke halaman masuk' : 'Back to sign in')}
               </button>
             </div>
+            </>
+            )}
           </SurfaceCard>
         )}
         {notice && <div className="ds-auth-card" style={{ marginTop: 12 }}><StatusBanner tone="success">{notice}</StatusBanner></div>}

@@ -19,6 +19,7 @@ export interface SiteDictionary {
   heroSubtitle: string;
   heroPrimaryCta: string;
   heroSecondaryCta: string;
+  continueAsGuest: string;
   heroTrust: string;
   platformsLabel: string;
   modeLog: string;
@@ -85,6 +86,7 @@ export const siteText: Record<Language, SiteDictionary> = {
       'Coba simulasi langsung di samping: foto piring, bandingkan makan siang, chat 1 baris, dan hitung target.',
     heroPrimaryCta: 'Uji coba 7 hari',
     heroSecondaryCta: 'Buka di Telegram',
+    continueAsGuest: 'Lanjutkan sebagai Tamu',
     heroTrust: 'Gratis selama beta · Tanpa kartu kredit',
     platformsLabel: 'iOS · Android · Web · Telegram',
     modeLog: 'Catat',
@@ -149,6 +151,7 @@ export const siteText: Record<Language, SiteDictionary> = {
       'Try the live demo: break down a plate, compare lunch options, log in one line, and tune your target.',
     heroPrimaryCta: 'Start 7-day trial',
     heroSecondaryCta: 'Open in Telegram',
+    continueAsGuest: 'Continue as Guest',
     heroTrust: 'Free during beta · No credit card',
     platformsLabel: 'iOS · Android · Web · Telegram',
     modeLog: 'Log',

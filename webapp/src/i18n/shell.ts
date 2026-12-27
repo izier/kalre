@@ -53,6 +53,8 @@ export interface ShellDictionary {
   guestSettingsBody: string;
   guestSettingsCta: string;
   guestSignOutConfirm: string;
+  guestBackToApp: string;
+  guestMergeOnSignIn: string;
 }
 
 export const shellText: Record<Language, ShellDictionary> = {
@@ -109,7 +111,9 @@ export const shellText: Record<Language, ShellDictionary> = {
     guestSettingsTitle: 'Sesi Tamu Aktif',
     guestSettingsBody: 'Simpan seluruh catatan makanan, berat badan, dan targetmu dengan menautkan akun Google atau Email/Kata sandi.',
     guestSettingsCta: 'Tautkan atau masuk akun',
-    guestSignOutConfirm: 'Keluar dari sesi tamu akan menghapus akses ke data yang belum ditautkan di perangkat ini. Lanjutkan?'
+    guestSignOutConfirm: 'Keluar dari sesi tamu akan menghapus akses ke data yang belum ditautkan di perangkat ini. Lanjutkan?',
+    guestBackToApp: 'Kembali ke aplikasi',
+    guestMergeOnSignIn: 'Gabungkan data sesi tamu ke akun ini'
   },
   en: {
     tabConsult: 'Consult',
@@ -164,6 +168,8 @@ export const shellText: Record<Language, ShellDictionary> = {
     guestSettingsTitle: 'Guest Session Active',
     guestSettingsBody: 'Keep all your saved meals, weigh-ins, and targets permanently by linking Google or Email & Password.',
     guestSettingsCta: 'Link or sign in to an account',
-    guestSignOutConfirm: 'Signing out of an unlinked guest session will lose access to your unsaved data on this device. Continue?'
+    guestSignOutConfirm: 'Signing out of an unlinked guest session will lose access to your unsaved data on this device. Continue?',
+    guestBackToApp: 'Back to app',
+    guestMergeOnSignIn: 'Merge my guest session data into this account'
   }
 };

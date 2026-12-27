@@ -314,7 +314,10 @@ export function InteractiveLandingDemo({
               {txt.heroPrimaryCta}
               <ArrowRight size={16} aria-hidden="true" />
             </LinkButton>
-            <LinkButton variant="secondary" size="lg" href={telegramLink} target="_blank" rel="noreferrer">
+            <LinkButton variant="secondary" size="lg" href="/app?mode=guest" onClick={onSpaLinkClick('/app?mode=guest')}>
+              {txt.continueAsGuest}
+            </LinkButton>
+            <LinkButton variant="ghost" size="lg" href={telegramLink} target="_blank" rel="noreferrer">
               <Send size={15} aria-hidden="true" />
               {txt.heroSecondaryCta}
             </LinkButton>
@@ -603,8 +606,8 @@ export function InteractiveLandingDemo({
           <LinkButton variant="primary" href={signupUrl} onClick={onSpaLinkClick(signupUrl)}>
             {txt.heroPrimaryCta}
           </LinkButton>
-          <LinkButton variant="secondary" href="/app?mode=signin" onClick={onSpaLinkClick('/app?mode=signin')}>
-            {txt.signIn}
+          <LinkButton variant="secondary" href="/app?mode=guest" onClick={onSpaLinkClick('/app?mode=guest')}>
+            {txt.continueAsGuest}
           </LinkButton>
         </div>
       </div>

@@ -436,6 +436,14 @@
   box-shadow: var(--glass-shadow);
 }
 
+.lk3-mobile-dock-pill .ds-btn {
+  padding-inline: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Desktop Single-Viewport Split Walkthrough */
 @media (min-width: 960px) {
   .lk3-viewport {

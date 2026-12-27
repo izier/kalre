@@ -451,9 +451,10 @@ button.ds-list-row:hover {
 /* 7. PageHeader (Unified Across Mobile, Tablet, Desktop) */
 .ds-page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   min-height: 44px;
   margin-bottom: 18px;
 }
@@ -463,7 +464,7 @@ button.ds-list-row:hover {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 180px;
 }
 
 .ds-page-leading {
@@ -507,6 +508,15 @@ button.ds-list-row:hover {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 520px) {
+  .ds-page-actions {
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 
 /* 8. MetricTile & MacroProgressBar */
